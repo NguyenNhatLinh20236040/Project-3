@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -26,6 +27,10 @@ public class OrderService {
     private final MenuItemRepository menuItemRepository;
     private final DiningSessionRepository diningSessionRepository;
     private final TableAssignmentRepository tableAssignmentRepository;
+    private final PaymentRepository paymentRepository;
+    private final PaymentTransactionRepository paymentTransactionRepository;
+    private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+    private final OrderItemStatusHistoryRepository orderItemStatusHistoryRepository;
 
     public List<OrderDto> getAllOrders(Order.OrderStatus status) {
         List<Order> orders = (status != null)
@@ -140,7 +145,30 @@ public class OrderService {
         }
 
         order.recalculateTotals();
-        return toDto(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+
+        // Record initial status history
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .order(saved)
+                .fromStatus(null)
+                .toStatus(saved.getStatus().name())
+                .actor(saved.getServerName())
+                .occurredAt(LocalDateTime.now())
+                .reason("Khởi tạo đơn hàng")
+                .build());
+
+        for (OrderItem item : saved.getItems()) {
+            orderItemStatusHistoryRepository.save(OrderItemStatusHistory.builder()
+                    .orderItem(item)
+                    .fromStatus(null)
+                    .toStatus(item.getStatus().name())
+                    .actor(saved.getServerName())
+                    .occurredAt(LocalDateTime.now())
+                    .reason("Thêm món vào đơn")
+                    .build());
+        }
+
+        return toDto(saved);
     }
 
     @Transactional
@@ -152,6 +180,7 @@ public class OrderService {
             throw new BadRequestException("Không thể thêm món vào đơn hàng đã thanh toán hoặc đã hủy");
         }
 
+        List<OrderItem> newItems = new ArrayList<>();
         for (AddOrderItemRequest itemReq : itemRequests) {
             if (itemReq.getQuantity() == null || itemReq.getQuantity() <= 0) {
                 throw new BadRequestException("Số lượng món phải lớn hơn 0");
@@ -171,10 +200,24 @@ public class OrderService {
                     .build();
 
             order.addItem(item);
+            newItems.add(item);
         }
 
         order.recalculateTotals();
-        return toDto(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+
+        for (OrderItem item : newItems) {
+            orderItemStatusHistoryRepository.save(OrderItemStatusHistory.builder()
+                    .orderItem(item)
+                    .fromStatus(null)
+                    .toStatus(item.getStatus().name())
+                    .actor(order.getServerName())
+                    .occurredAt(LocalDateTime.now())
+                    .reason("Thêm món bổ sung")
+                    .build());
+        }
+
+        return toDto(saved);
     }
 
     @Transactional
@@ -182,7 +225,17 @@ public class OrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId));
 
+        Order.OrderStatus previousStatus = order.getStatus();
         order.setStatus(status);
+
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .order(order)
+                .fromStatus(previousStatus != null ? previousStatus.name() : null)
+                .toStatus(status.name())
+                .actor(order.getServerName())
+                .occurredAt(LocalDateTime.now())
+                .reason("Cập nhật trạng thái đơn hàng")
+                .build());
 
         if (status == Order.OrderStatus.CANCELLED) {
             if (order.getDiningSession() != null) {
@@ -215,8 +268,18 @@ public class OrderService {
         OrderItem item = orderItemRepository.findById(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món trong đơn với ID: " + itemId));
 
+        OrderItem.ItemStatus previousStatus = item.getStatus();
         item.setStatus(status);
         orderItemRepository.save(item);
+
+        orderItemStatusHistoryRepository.save(OrderItemStatusHistory.builder()
+                .orderItem(item)
+                .fromStatus(previousStatus != null ? previousStatus.name() : null)
+                .toStatus(status.name())
+                .actor("Bếp")
+                .occurredAt(LocalDateTime.now())
+                .reason("Cập nhật trạng thái chế biến")
+                .build());
 
         return toItemDto(item);
     }
@@ -230,6 +293,12 @@ public class OrderService {
             throw new BadRequestException("Đơn hàng này đã được thanh toán trước đó");
         }
 
+        if (paymentRepository.findFirstByOrderIdAndStatus(order.getId(), "SUCCEEDED").isPresent()) {
+            throw new BadRequestException("Đơn hàng này đã có giao dịch thanh toán thành công");
+        }
+
+        Order.OrderStatus previousStatus = order.getStatus();
+
         order.setPaymentMethod(request.getPaymentMethod());
         order.setDiscountPercent(request.getDiscountPercent() != null ? request.getDiscountPercent() : 0);
         order.recalculateTotals();
@@ -238,6 +307,40 @@ public class OrderService {
         if (request.getNote() != null && !request.getNote().isBlank()) {
             order.setNote(request.getNote());
         }
+
+        // Create independent Payment record
+        Payment payment = paymentRepository.save(Payment.builder()
+                .order(order)
+                .amount(order.getFinalAmount())
+                .currency("VND")
+                .status("SUCCEEDED")
+                .method(request.getPaymentMethod().name())
+                .createdAt(LocalDateTime.now())
+                .completedAt(LocalDateTime.now())
+                .createdBy(order.getServerName())
+                .note(request.getNote())
+                .build());
+
+        // Create Payment Transaction
+        paymentTransactionRepository.save(PaymentTransaction.builder()
+                .payment(payment)
+                .provider("INTERNAL")
+                .providerTransactionId("TX-" + UUID.randomUUID().toString())
+                .idempotencyKey("IDEMP-" + order.getId() + "-" + System.currentTimeMillis())
+                .amount(order.getFinalAmount())
+                .status("SUCCESS")
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        // Record status history for payment
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .order(order)
+                .fromStatus(previousStatus != null ? previousStatus.name() : null)
+                .toStatus(Order.OrderStatus.PAID.name())
+                .actor(order.getServerName())
+                .occurredAt(LocalDateTime.now())
+                .reason("Thanh toán thành công qua " + request.getPaymentMethod())
+                .build());
 
         // Release active table assignments and close dining session if any
         if (order.getDiningSession() != null) {
