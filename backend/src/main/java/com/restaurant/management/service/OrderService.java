@@ -4,10 +4,7 @@ import com.restaurant.management.dto.*;
 import com.restaurant.management.entity.*;
 import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.exception.ResourceNotFoundException;
-import com.restaurant.management.repository.MenuItemRepository;
-import com.restaurant.management.repository.OrderItemRepository;
-import com.restaurant.management.repository.OrderRepository;
-import com.restaurant.management.repository.RestaurantTableRepository;
+import com.restaurant.management.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +24,8 @@ public class OrderService {
     private final OrderItemRepository orderItemRepository;
     private final RestaurantTableRepository tableRepository;
     private final MenuItemRepository menuItemRepository;
+    private final DiningSessionRepository diningSessionRepository;
+    private final TableAssignmentRepository tableAssignmentRepository;
 
     public List<OrderDto> getAllOrders(Order.OrderStatus status) {
         List<Order> orders = (status != null)
@@ -57,14 +56,50 @@ public class OrderService {
 
     @Transactional
     public OrderDto createOrder(CreateOrderRequest request) {
+        DiningSession diningSession = null;
         RestaurantTable table = null;
+
+        if (request.getDiningSessionId() != null) {
+            diningSession = diningSessionRepository.findById(request.getDiningSessionId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên ăn với ID: " + request.getDiningSessionId()));
+            if (diningSession.getStatus() == DiningSessionStatus.CLOSED || diningSession.getStatus() == DiningSessionStatus.CANCELLED) {
+                throw new BadRequestException("Phiên ăn đã đóng hoặc đã hủy");
+            }
+        }
+
         if (request.getTableId() != null) {
             table = tableRepository.findById(request.getTableId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn với ID: " + request.getTableId()));
 
-            // Update table status to OCCUPIED
             table.setStatus(RestaurantTable.TableStatus.OCCUPIED);
             tableRepository.save(table);
+
+            if (diningSession == null) {
+                var activeAssignment = tableAssignmentRepository.findFirstByTableIdAndReleasedAtIsNull(table.getId());
+                if (activeAssignment.isPresent() && activeAssignment.get().getDiningSession().getStatus() == DiningSessionStatus.OPEN) {
+                    diningSession = activeAssignment.get().getDiningSession();
+                } else {
+                    String sessionCode = "SES-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-" +
+                            UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+
+                    diningSession = diningSessionRepository.save(DiningSession.builder()
+                            .sessionCode(sessionCode)
+                            .guestCount(table.getCapacity())
+                            .status(DiningSessionStatus.OPEN)
+                            .openedBy(request.getServerName() != null ? request.getServerName() : "Nhân viên")
+                            .startedAt(LocalDateTime.now())
+                            .build());
+
+                    TableAssignment assignment = TableAssignment.builder()
+                            .diningSession(diningSession)
+                            .table(table)
+                            .assignedAt(LocalDateTime.now())
+                            .assignedBy(request.getServerName() != null ? request.getServerName() : "Nhân viên")
+                            .build();
+
+                    tableAssignmentRepository.save(assignment);
+                }
+            }
         }
 
         String orderNumber = "ORD-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-" +
@@ -73,6 +108,7 @@ public class OrderService {
         Order order = Order.builder()
                 .orderNumber(orderNumber)
                 .table(table)
+                .diningSession(diningSession)
                 .orderType(request.getOrderType() != null ? request.getOrderType() : Order.OrderType.DINE_IN)
                 .status(Order.OrderStatus.PENDING)
                 .note(request.getNote())
@@ -148,10 +184,27 @@ public class OrderService {
 
         order.setStatus(status);
 
-        if (status == Order.OrderStatus.CANCELLED && order.getTable() != null) {
-            RestaurantTable table = order.getTable();
-            table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
-            tableRepository.save(table);
+        if (status == Order.OrderStatus.CANCELLED) {
+            if (order.getDiningSession() != null) {
+                DiningSession session = order.getDiningSession();
+                session.setStatus(DiningSessionStatus.CANCELLED);
+                session.setClosedAt(LocalDateTime.now());
+                diningSessionRepository.save(session);
+
+                List<TableAssignment> assignments = tableAssignmentRepository.findByDiningSessionId(session.getId());
+                for (TableAssignment assignment : assignments) {
+                    if (assignment.isActive()) {
+                        assignment.release("Hủy đơn hàng " + order.getOrderNumber());
+                        tableAssignmentRepository.save(assignment);
+                    }
+                }
+            }
+
+            if (order.getTable() != null) {
+                RestaurantTable table = order.getTable();
+                table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
+                tableRepository.save(table);
+            }
         }
 
         return toDto(orderRepository.save(order));
@@ -186,6 +239,29 @@ public class OrderService {
             order.setNote(request.getNote());
         }
 
+        // Release active table assignments and close dining session if any
+        if (order.getDiningSession() != null) {
+            DiningSession session = order.getDiningSession();
+            session.setStatus(DiningSessionStatus.CLOSED);
+            session.setClosedAt(LocalDateTime.now());
+            session.setClosedBy(order.getServerName());
+            diningSessionRepository.save(session);
+
+            List<TableAssignment> assignments = tableAssignmentRepository.findByDiningSessionId(session.getId());
+            for (TableAssignment assignment : assignments) {
+                if (assignment.isActive()) {
+                    assignment.release("Thanh toán hóa đơn " + order.getOrderNumber());
+                    tableAssignmentRepository.save(assignment);
+                }
+            }
+        } else if (order.getTable() != null) {
+            List<TableAssignment> assignments = tableAssignmentRepository.findByTableIdAndReleasedAtIsNull(order.getTable().getId());
+            for (TableAssignment assignment : assignments) {
+                assignment.release("Thanh toán hóa đơn " + order.getOrderNumber());
+                tableAssignmentRepository.save(assignment);
+            }
+        }
+
         // Free up the table
         if (order.getTable() != null) {
             RestaurantTable table = order.getTable();
@@ -201,12 +277,17 @@ public class OrderService {
                 .map(this::toItemDto)
                 .collect(Collectors.toList());
 
+        Long sessionId = order.getDiningSession() != null ? order.getDiningSession().getId() : null;
+        String sessionCode = order.getDiningSession() != null ? order.getDiningSession().getSessionCode() : null;
+
         return OrderDto.builder()
                 .id(order.getId())
                 .orderNumber(order.getOrderNumber())
                 .tableId(order.getTable() != null ? order.getTable().getId() : null)
                 .tableNumber(order.getTable() != null ? order.getTable().getTableNumber() : null)
                 .zone(order.getTable() != null ? order.getTable().getZone() : null)
+                .diningSessionId(sessionId)
+                .sessionCode(sessionCode)
                 .orderType(order.getOrderType())
                 .status(order.getStatus())
                 .totalAmount(order.getTotalAmount())

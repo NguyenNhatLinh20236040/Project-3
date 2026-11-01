@@ -19,7 +19,7 @@ public class DatabaseMigrationTest {
     @Test
     @DisplayName("Flyway schema history and core baseline tables should exist")
     void baselineCoreTablesAndFlywayHistoryShouldExist() {
-        // Verify flyway schema history table exists and has baseline V1 executed
+        // Verify flyway schema history table exists and has baseline V1, V2, V3 executed
         Integer flywayV1Count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE",
                 Integer.class
@@ -32,7 +32,13 @@ public class DatabaseMigrationTest {
         );
         assertThat(flywayV2Count).isNotNull().isGreaterThan(0);
 
-        // Core tables defined in current domain model
+        Integer flywayV3Count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '3' AND \"success\" = TRUE",
+                Integer.class
+        );
+        assertThat(flywayV3Count).isNotNull().isGreaterThan(0);
+
+        // Core tables defined in current domain model + dining sessions
         List<String> coreTables = List.of(
                 "users",
                 "categories",
@@ -40,7 +46,9 @@ public class DatabaseMigrationTest {
                 "restaurant_tables",
                 "reservations",
                 "orders",
-                "order_items"
+                "order_items",
+                "dining_sessions",
+                "table_assignments"
         );
 
         for (String table : coreTables) {
@@ -57,5 +65,12 @@ public class DatabaseMigrationTest {
                 Integer.class
         );
         assertThat(snapshotColumnCount).isNotNull();
+
+        // Verify V3 column on orders
+        Integer sessionColumnCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(dining_session_id) FROM orders",
+                Integer.class
+        );
+        assertThat(sessionColumnCount).isNotNull();
     }
 }
