@@ -24,8 +24,11 @@ public class OrderItem {
     private Order order;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "menu_item_id", nullable = false)
+    @JoinColumn(name = "menu_item_id", nullable = true)
     private MenuItem menuItem;
+
+    @Column(name = "item_name_snapshot", length = 150)
+    private String itemNameSnapshot;
 
     @Column(nullable = false)
     @Builder.Default
@@ -33,6 +36,9 @@ public class OrderItem {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
+
+    @Column(name = "unit_price", precision = 12, scale = 2)
+    private BigDecimal unitPrice;
 
     @Column(length = 255)
     private String note;
@@ -42,11 +48,36 @@ public class OrderItem {
     @Builder.Default
     private ItemStatus status = ItemStatus.QUEUED;
 
+    @PrePersist
+    public void prePersist() {
+        if (itemNameSnapshot == null && menuItem != null) {
+            itemNameSnapshot = menuItem.getName();
+        }
+        if (unitPrice == null && menuItem != null) {
+            unitPrice = menuItem.getPrice();
+        } else if (unitPrice == null && price != null) {
+            unitPrice = price;
+        }
+        if (price == null && unitPrice != null) {
+            price = unitPrice;
+        }
+    }
+
+    public BigDecimal getUnitPrice() {
+        return unitPrice != null ? unitPrice : price;
+    }
+
+    public void setUnitPrice(BigDecimal unitPrice) {
+        this.unitPrice = unitPrice;
+        this.price = unitPrice;
+    }
+
     public BigDecimal getSubtotal() {
-        if (price == null || quantity == null) {
+        BigDecimal effectivePrice = getUnitPrice();
+        if (effectivePrice == null || quantity == null) {
             return BigDecimal.ZERO;
         }
-        return price.multiply(BigDecimal.valueOf(quantity));
+        return effectivePrice.multiply(BigDecimal.valueOf(quantity));
     }
 
     public enum ItemStatus {

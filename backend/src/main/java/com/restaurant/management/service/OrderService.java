@@ -82,13 +82,19 @@ public class OrderService {
 
         if (request.getItems() != null && !request.getItems().isEmpty()) {
             for (AddOrderItemRequest itemReq : request.getItems()) {
+                if (itemReq.getQuantity() == null || itemReq.getQuantity() <= 0) {
+                    throw new BadRequestException("Số lượng món phải lớn hơn 0");
+                }
+
                 MenuItem menuItem = menuItemRepository.findById(itemReq.getMenuItemId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món ăn ID: " + itemReq.getMenuItemId()));
 
                 OrderItem item = OrderItem.builder()
                         .menuItem(menuItem)
+                        .itemNameSnapshot(menuItem.getName())
                         .quantity(itemReq.getQuantity())
                         .price(menuItem.getPrice())
+                        .unitPrice(menuItem.getPrice())
                         .note(itemReq.getNote())
                         .status(OrderItem.ItemStatus.QUEUED)
                         .build();
@@ -111,13 +117,19 @@ public class OrderService {
         }
 
         for (AddOrderItemRequest itemReq : itemRequests) {
+            if (itemReq.getQuantity() == null || itemReq.getQuantity() <= 0) {
+                throw new BadRequestException("Số lượng món phải lớn hơn 0");
+            }
+
             MenuItem menuItem = menuItemRepository.findById(itemReq.getMenuItemId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món ăn ID: " + itemReq.getMenuItemId()));
 
             OrderItem item = OrderItem.builder()
                     .menuItem(menuItem)
+                    .itemNameSnapshot(menuItem.getName())
                     .quantity(itemReq.getQuantity())
                     .price(menuItem.getPrice())
+                    .unitPrice(menuItem.getPrice())
                     .note(itemReq.getNote())
                     .status(OrderItem.ItemStatus.QUEUED)
                     .build();
@@ -210,13 +222,20 @@ public class OrderService {
     }
 
     private OrderItemDto toItemDto(OrderItem item) {
+        String itemName = item.getItemNameSnapshot() != null
+                ? item.getItemNameSnapshot()
+                : (item.getMenuItem() != null ? item.getMenuItem().getName() : null);
+
+        String itemImage = item.getMenuItem() != null ? item.getMenuItem().getImageUrl() : null;
+        Long menuItemId = item.getMenuItem() != null ? item.getMenuItem().getId() : null;
+
         return OrderItemDto.builder()
                 .id(item.getId())
-                .menuItemId(item.getMenuItem().getId())
-                .menuItemName(item.getMenuItem().getName())
-                .menuItemImage(item.getMenuItem().getImageUrl())
+                .menuItemId(menuItemId)
+                .menuItemName(itemName)
+                .menuItemImage(itemImage)
                 .quantity(item.getQuantity())
-                .price(item.getPrice())
+                .price(item.getUnitPrice())
                 .subtotal(item.getSubtotal())
                 .note(item.getNote())
                 .status(item.getStatus())

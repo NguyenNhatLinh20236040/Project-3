@@ -20,11 +20,17 @@ public class DatabaseMigrationTest {
     @DisplayName("Flyway schema history and core baseline tables should exist")
     void baselineCoreTablesAndFlywayHistoryShouldExist() {
         // Verify flyway schema history table exists and has baseline V1 executed
-        Integer flywayCount = jdbcTemplate.queryForObject(
+        Integer flywayV1Count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE",
                 Integer.class
         );
-        assertThat(flywayCount).isNotNull().isGreaterThan(0);
+        assertThat(flywayV1Count).isNotNull().isGreaterThan(0);
+
+        Integer flywayV2Count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '2' AND \"success\" = TRUE",
+                Integer.class
+        );
+        assertThat(flywayV2Count).isNotNull().isGreaterThan(0);
 
         // Core tables defined in current domain model
         List<String> coreTables = List.of(
@@ -44,6 +50,12 @@ public class DatabaseMigrationTest {
             );
             assertThat(count).as("Table " + table + " should exist and be queryable").isNotNull();
         }
+
+        // Verify V2 snapshot columns on order_items
+        Integer snapshotColumnCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(item_name_snapshot) FROM order_items",
+                Integer.class
+        );
+        assertThat(snapshotColumnCount).isNotNull();
     }
 }
-
