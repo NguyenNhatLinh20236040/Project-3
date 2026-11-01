@@ -21,6 +21,8 @@ public class OrderDto {
     private Long tableId;
     private String tableNumber;
     private String zone;
+    private Long diningSessionId;
+    private String sessionCode;
     private Order.OrderType orderType;
     private Order.OrderStatus status;
     private BigDecimal totalAmount;

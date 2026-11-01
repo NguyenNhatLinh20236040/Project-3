@@ -16,6 +16,7 @@ import java.util.List;
 @AllArgsConstructor
 public class CreateOrderRequest {
     private Long tableId;
+    private Long diningSessionId;
     @Builder.Default
     private Order.OrderType orderType = Order.OrderType.DINE_IN;
     private String note;

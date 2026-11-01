@@ -27,6 +27,10 @@ public class Order {
     @JoinColumn(name = "table_id")
     private RestaurantTable table;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dining_session_id")
+    private DiningSession diningSession;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
