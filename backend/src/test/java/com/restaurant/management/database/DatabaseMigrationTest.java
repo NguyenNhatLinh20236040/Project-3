@@ -19,7 +19,7 @@ public class DatabaseMigrationTest {
     @Test
     @DisplayName("Flyway schema history and core baseline tables should exist")
     void baselineCoreTablesAndFlywayHistoryShouldExist() {
-        // Verify flyway schema history table exists and has baseline V1, V2, V3, V4 executed
+        // Verify flyway schema history table exists and has baseline V1, V2, V3, V4, V5 executed
         Integer flywayV1Count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '1' AND \"success\" = TRUE",
                 Integer.class
@@ -44,7 +44,13 @@ public class DatabaseMigrationTest {
         );
         assertThat(flywayV4Count).isNotNull().isGreaterThan(0);
 
-        // Core tables defined in current domain model + dining sessions + payments & history
+        Integer flywayV5Count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\" = '5' AND \"success\" = TRUE",
+                Integer.class
+        );
+        assertThat(flywayV5Count).isNotNull().isGreaterThan(0);
+
+        // Core tables defined in current domain model + dining sessions + payments & history + kitchen
         List<String> coreTables = List.of(
                 "users",
                 "categories",
@@ -58,7 +64,9 @@ public class DatabaseMigrationTest {
                 "payments",
                 "payment_transactions",
                 "order_status_history",
-                "order_item_status_history"
+                "order_item_status_history",
+                "kitchen_tickets",
+                "kitchen_ticket_items"
         );
 
         for (String table : coreTables) {
