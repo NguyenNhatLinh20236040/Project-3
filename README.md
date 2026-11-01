@@ -31,6 +31,7 @@ cd backend
 * Backend khởi động tại: `http://localhost:8080`
 * H2 Database Console: `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:restaurantdb`, user: `sa`, password để trống)
 * Swagger / OpenAPI 3 tài liệu API: `http://localhost:8080/swagger-ui.html`
+* Cơ sở dữ liệu: Tự động quản lý qua Flyway migrations (V1 - V5) với JPA validate. Chi tiết xem tại [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md).
 
 ### Cách 2: Chạy Frontend (React + Vite)
 ```bash
