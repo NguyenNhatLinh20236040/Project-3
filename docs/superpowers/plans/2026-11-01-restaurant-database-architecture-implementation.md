@@ -286,27 +286,27 @@ git commit -m "feat: add relational kitchen ticket schema"
 - Consumes: V1–V5 migrations and all entity mappings.
 - Produces: documented schema contract, reproducible local setup, and regression coverage for migration ordering/constraints.
 
-- [ ] **Step 1: Viết schema integrity tests**
+- [x] **Step 1: Viết schema integrity tests**
 
 Test database rỗng chạy toàn bộ migration; assert Flyway version, FK quan trọng, unique order/reservation/session code, decimal money columns, indexes chính và `ddl-auto=validate`.
 
-- [ ] **Step 2: Chạy test để kiểm tra các gap**
+- [x] **Step 2: Chạy test để kiểm tra các gap**
 
 Run: `gradlew.bat test --tests com.restaurant.management.database.SchemaIntegrityTest`
 
 Expected: PASS nếu các task trước hoàn tất; nếu fail phải sửa migration/entity contract, không tắt validation.
 
-- [ ] **Step 3: Cập nhật tài liệu**
+- [x] **Step 3: Cập nhật tài liệu**
 
 Bổ sung vào `DATABASE_SCHEMA.md`: module, bảng, quan hệ, lifecycle, migration policy, backup/restore tối thiểu, local H2/MySQL profile và cách thêm migration. Cập nhật domain/architecture/roadmap để phản ánh current implementation, không mô tả kitchen/payment/history là current trước khi task tương ứng đã hoàn tất.
 
-- [ ] **Step 4: Chạy verification cuối**
+- [x] **Step 4: Chạy verification cuối**
 
 Run: `gradlew.bat clean test`; kiểm tra `git diff --check`; kiểm tra mọi relative Markdown link trong docs.
 
 Expected: test pass, không có whitespace error, không có link nội bộ hỏng.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```text
 git add backend README.md docs
