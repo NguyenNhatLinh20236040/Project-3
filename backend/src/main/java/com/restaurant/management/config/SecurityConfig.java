@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -16,6 +17,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -58,8 +60,10 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)) // for H2 console
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
                 // Public authentication & Swagger & H2
+                .requestMatchers(HttpMethod.POST, "/api/auth/register").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
@@ -69,14 +73,22 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/tables/**").permitAll()
 
-                // Public Table Reservations & Order tracking for Customers
+                // Public Table Reservations & Customer Ordering
                 .requestMatchers(HttpMethod.POST, "/api/reservations").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/reservations/lookup").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/orders/customer").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/orders/lookup/**").permitAll()
 
-                // Any other API is allowed for demo / role-based
-                .requestMatchers("/api/**").permitAll()
+                // Staff + Admin Workspace operations (POS, Table status, Reservations, Quick stock toggle)
+                .requestMatchers(HttpMethod.GET, "/api/reservations", "/api/reservations/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/reservations/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/tables/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/menu/*/toggle-availability").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/orders/table/*/active", "/api/orders/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status", "/api/orders/items/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+
+                // Admin-only management & analytics endpoints
+                .requestMatchers("/api/**").hasAuthority("ROLE_ADMIN")
                 .anyRequest().authenticated()
             );
 

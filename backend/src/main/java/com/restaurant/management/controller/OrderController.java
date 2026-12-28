@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,12 +41,6 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getActiveOrderByTableId(tableId));
     }
 
-    @GetMapping("/lookup/{orderNumber}")
-    @Operation(summary = "Tra cứu đơn hàng bằng mã hóa đơn")
-    public ResponseEntity<OrderDto> getOrderByNumber(@PathVariable String orderNumber) {
-        return ResponseEntity.ok(orderService.getOrderByOrderNumber(orderNumber));
-    }
-
     @PostMapping
     @Operation(summary = "Tạo đơn gọi món mới tại bàn")
     public ResponseEntity<OrderDto> createOrder(@Valid @RequestBody CreateOrderRequest request) {
@@ -55,7 +50,7 @@ public class OrderController {
     @PostMapping("/customer")
     @Operation(summary = "Khách hàng tự đặt món trực tuyến")
     public ResponseEntity<OrderDto> createCustomerOrder(@Valid @RequestBody CreateOrderRequest request) {
-        return new ResponseEntity<>(orderService.createOrder(request), HttpStatus.CREATED);
+        return new ResponseEntity<>(orderService.createCustomerOrder(request), HttpStatus.CREATED);
     }
 
     @PostMapping("/{orderId}/items")
@@ -78,8 +73,18 @@ public class OrderController {
     @Operation(summary = "Cập nhật trạng thái chế biến món ăn (Nhà bếp / Bồi bàn)")
     public ResponseEntity<OrderItemDto> updateOrderItemStatus(
             @PathVariable Long itemId,
-            @RequestParam OrderItem.ItemStatus status) {
-        return ResponseEntity.ok(orderService.updateOrderItemStatus(itemId, status));
+            @RequestParam OrderItem.ItemStatus status,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.updateOrderItemStatus(itemId, status, authentication.getName()));
+    }
+
+    @PostMapping("/items/{itemId}/cancel")
+    @Operation(summary = "Hủy hoặc giảm số phần của món đang chờ nấu")
+    public ResponseEntity<OrderDto> cancelOrderItem(
+            @PathVariable Long itemId,
+            @Valid @RequestBody CancelOrderItemRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.cancelOrderItem(itemId, request, authentication.getName()));
     }
 
     @PostMapping("/{orderId}/checkout")
