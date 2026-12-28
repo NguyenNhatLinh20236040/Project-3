@@ -30,7 +30,7 @@ Chi tiết actor, ngoại lệ và câu hỏi khảo sát nằm trong [BUSINESS_
 - JPA entity/repository.
 - Các domain chính: menu, category, bàn, reservation, order, order item, user.
 - Các trang Customer, POS và Admin ở mức nền tảng.
-- JWT/password authentication hiện có; cấu hình API hiện còn cần siết phân quyền.
+- JWT/password authentication; API phân quyền theo công khai, nhân viên và admin.
 - H2 là cấu hình mặc định; có cấu hình MySQL.
 
 ### Project 3 — mục tiêu gần

@@ -44,6 +44,12 @@ OCCUPIED → OCCUPIED       (gọi thêm/chuyển trạng thái nội bộ)
 
 Không nên cho client tự đặt bất kỳ status nào; backend cần kiểm tra transition và quyền.
 
+### Đang áp dụng
+
+- Bàn còn đơn chưa thanh toán luôn ở `OCCUPIED`. Đổi tay sang trạng thái khác bị từ chối (HTTP 400).
+- Đặt, duyệt hoặc hủy lịch hẹn không đổi trạng thái của bàn còn đơn chưa thanh toán.
+- Bàn về `AVAILABLE` khi đơn mở cuối cùng được thanh toán hoặc hủy.
+
 **To validate:** thêm `CLEANING`, `BLOCKED`, `OUT_OF_SERVICE` hay không.
 
 ## 4. Order
@@ -62,6 +68,8 @@ PREPARING → CANCELLED  (chỉ theo rule/quyền phù hợp)
 SERVED → PAID
 ```
 
+**Đang áp dụng:** backend không cho đổi trạng thái đơn đã `PAID` hoặc `CANCELLED`, chỉ chuyển sang `PAID` qua bước thu tiền, và không cho hủy cả đơn khi có món `COOKING` hoặc `SERVED`.
+
 `PAID` và `CANCELLED` là terminal trong phiên bản cơ bản. Không chuyển ngược order đã đóng nếu không có flow điều chỉnh/hoàn tiền riêng.
 
 Lưu ý: Order có thể chứa item ở các tiến độ khác nhau, do đó trạng thái order là trạng thái tổng hợp; không nên dùng nó để thay thế trạng thái từng item.
@@ -70,18 +78,25 @@ Lưu ý: Order có thể chứa item ở các tiến độ khác nhau, do đó t
 
 ### Current states
 
-`QUEUED`, `COOKING`, `SERVED`.
+`QUEUED`, `COOKING`, `SERVED`, `CANCELLED`.
+
+### Đang áp dụng
+
+```text
+QUEUED → COOKING
+QUEUED → CANCELLED       (hủy hết số phần, bắt buộc ghi lý do)
+COOKING → SERVED
+```
+
+Backend từ chối mọi bước khác, kể cả nhảy từ `QUEUED` sang `SERVED` hoặc quay ngược. Hủy một phần số lượng thì món vẫn ở `QUEUED` và lịch sử ghi "Giảm từ X còn Y". `SERVED` và `CANCELLED` là trạng thái kết thúc. Khi mọi món của đơn đều `CANCELLED`, đơn chuyển sang `CANCELLED`.
 
 ### Target transitions
 
 ```text
-QUEUED → COOKING
-QUEUED → CANCELLED       (nếu bổ sung state)
-COOKING → SERVED
 COOKING → FAILED/REMAKE  (nếu nghiệp vụ cần)
 ```
 
-Hiện entity chưa có `CANCELLED`, `FAILED` hoặc `READY`. Nếu cần các trạng thái đó, phải cập nhật cả domain, API, UI và báo cáo; không chỉ đổi enum.
+Hiện entity chưa có `FAILED` hoặc `READY`. Nếu cần các trạng thái đó, phải cập nhật cả domain, API, UI và báo cáo; không chỉ đổi enum.
 
 ## 6. Transition guard
 

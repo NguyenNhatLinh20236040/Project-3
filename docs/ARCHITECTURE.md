@@ -83,10 +83,11 @@ Sau này, nếu cần asynchronous workflow, message broker có thể đứng gi
 
 ## 7. Bảo mật và rủi ro hiện tại
 
-- Cần kiểm tra authorization thực tế thay vì chỉ có role trong token/entity.
-- [SecurityConfig.java](../backend/src/main/java/com/restaurant/management/config/SecurityConfig.java) hiện cho phép `/api/**` ở rule tổng quát; đây là gap cần xử lý trước khi khẳng định RBAC hoàn chỉnh.
-- H2 console và CORS cấu hình rộng chỉ phù hợp local/demo, không phải mặc định production.
-- Secret JWT không nên hard-code khi triển khai internet.
+- [SecurityConfig.java](../backend/src/main/java/com/restaurant/management/config/SecurityConfig.java) chặn mọi `/api/**` không nằm trong danh sách công khai; chi tiết xem [ROLE_AND_ACCESS_MATRIX.md](ROLE_AND_ACCESS_MATRIX.md).
+- Khóa ký JWT không nằm trong code. Không đặt `APP_JWT_SECRET` thì mỗi lần chạy backend sinh một khóa mới.
+- H2 console chỉ trả lời máy đang chạy backend.
+- CORS cho phép mọi origin và mật khẩu MySQL mẫu trong `application-mysql.properties` chỉ phù hợp local/demo.
+- Lỗi 500 còn trả nguyên nội dung lỗi kỹ thuật cho client.
 
 ## 8. Đánh giá chịu tải
 
