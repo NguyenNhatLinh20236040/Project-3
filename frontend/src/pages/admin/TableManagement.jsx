@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { tableApi } from '../../api/tableApi';
+import { useToast } from '../../context/ToastContext';
 import { 
   Grid, 
   Plus, 
@@ -15,10 +16,12 @@ import {
 export default function TableManagement() {
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { showToast } = useToast();
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
+  const [deletingTable, setDeletingTable] = useState(null);
   const [formData, setFormData] = useState({
     tableNumber: '',
     capacity: 4,
@@ -70,13 +73,14 @@ export default function TableManagement() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa bàn ăn này?')) return;
+  const handleDelete = async (table) => {
     try {
-      await tableApi.deleteTable(id);
+      await tableApi.deleteTable(table.id);
       loadTables();
+      setDeletingTable(null);
+      showToast(`Đã xóa "${table.tableNumber}" khỏi hệ thống!`, 'success');
     } catch (err) {
-      alert('Xóa bàn thất bại: ' + err.message);
+      showToast('Xóa bàn thất bại: ' + err.message, 'error');
     }
   };
 
@@ -95,14 +99,17 @@ export default function TableManagement() {
 
       if (editingTable) {
         await tableApi.updateTable(editingTable.id, payload);
+        showToast(`Đã cập nhật thông tin "${formData.tableNumber}"!`, 'success');
       } else {
         await tableApi.createTable(payload);
+        showToast(`Đã tạo bàn "${formData.tableNumber}" mới!`, 'success');
       }
 
       setIsModalOpen(false);
       loadTables();
     } catch (err) {
       setError(err.message || 'Lỗi khi lưu thông tin bàn');
+      showToast(err.message || 'Lỗi khi lưu thông tin bàn', 'error');
     }
   };
 
@@ -186,17 +193,20 @@ export default function TableManagement() {
                       {t.notes || '--'}
                     </td>
                     <td className="p-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => handleOpenEdit(t)}
-                          className="p-1.5 text-slate-500 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                          aria-label="Chỉnh sửa bàn"
+                          className="min-w-9 min-h-9 p-2 text-slate-500 hover:text-purple-600 hover:bg-purple-50 active:scale-95 rounded-lg transition-all inline-flex items-center justify-center"
                           title="Chỉnh sửa"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDelete(t.id)}
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          type="button"
+                          onClick={() => setDeletingTable(t)}
+                          aria-label={`Xóa bàn ${t.tableNumber}`}
+                          className="min-w-9 min-h-9 p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 active:scale-95 rounded-lg transition-all inline-flex items-center justify-center cursor-pointer"
                           title="Xóa bàn"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -311,6 +321,46 @@ export default function TableManagement() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingTable && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 p-5 space-y-4 text-left">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">Xác nhận xóa bàn ăn?</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Bạn có chắc muốn xóa bàn <strong>{deletingTable.tableNumber}</strong> ({deletingTable.zone} - {deletingTable.capacity} chỗ)?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeletingTable(null)}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(deletingTable)}
+                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                Xác nhận xóa
+              </button>
+            </div>
           </div>
         </div>
       )}

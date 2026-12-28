@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { menuApi } from '../../api/menuApi';
+import { useToast } from '../../context/ToastContext';
 import { 
   Plus, 
   Search, 
@@ -19,10 +20,12 @@ export default function MenuManagement() {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(true);
+  const { showToast } = useToast();
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [deletingItem, setDeletingItem] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -99,13 +102,14 @@ export default function MenuManagement() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa món ăn này khỏi thực đơn?')) return;
+  const handleDelete = async (item) => {
     try {
-      await menuApi.deleteMenuItem(id);
+      await menuApi.deleteMenuItem(item.id);
       loadMenuItems();
+      setDeletingItem(null);
+      showToast(`Đã xóa món "${item.name}" khỏi thực đơn!`, 'success');
     } catch (err) {
-      alert('Xóa món thất bại: ' + err.message);
+      showToast('Xóa món thất bại: ' + err.message, 'error');
     }
   };
 
@@ -117,8 +121,9 @@ export default function MenuManagement() {
           item.id === id ? { ...item, isAvailable: !item.isAvailable } : item
         )
       );
+      showToast('Đã cập nhật trạng thái phục vụ của món!', 'success');
     } catch (err) {
-      alert('Cập nhật trạng thái thất bại: ' + err.message);
+      showToast('Cập nhật trạng thái thất bại: ' + err.message, 'error');
     }
   };
 
@@ -141,14 +146,17 @@ export default function MenuManagement() {
 
       if (editingItem) {
         await menuApi.updateMenuItem(editingItem.id, payload);
+        showToast(`Đã cập nhật món "${formData.name}"!`, 'success');
       } else {
         await menuApi.createMenuItem(payload);
+        showToast(`Đã thêm món "${formData.name}" mới!`, 'success');
       }
 
       setIsModalOpen(false);
       loadMenuItems();
     } catch (err) {
       setFormError(err.message || 'Lỗi khi lưu món ăn');
+      showToast(err.message || 'Lỗi khi lưu món ăn', 'error');
     }
   };
 
@@ -302,9 +310,11 @@ export default function MenuManagement() {
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDelete(item.id)}
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          type="button"
+                          onClick={() => setDeletingItem(item)}
+                          className="min-w-8 min-h-8 p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer"
                           title="Xóa món"
+                          aria-label={`Xóa món ${item.name}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -374,17 +384,39 @@ export default function MenuManagement() {
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
                   />
+                  {formData.price && !isNaN(Number(formData.price)) && Number(formData.price) > 0 && (
+                    <span className="text-[11px] font-bold text-amber-600 mt-1 block">
+                      ≈ {Number(formData.price).toLocaleString('vi-VN')} đ
+                    </span>
+                  )}
                 </div>
 
                 <div className="col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">Link hình ảnh (URL)</label>
-                  <input
-                    type="url"
-                    value={formData.imageUrl}
-                    onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                    placeholder="https://images.unsplash.com/..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
-                  />
+                  <div className="flex gap-3 items-center">
+                    <input
+                      type="text"
+                      value={formData.imageUrl}
+                      onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                      placeholder="/images/menu/ten-mon.jpg hoặc https://..."
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                    />
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                      {formData.imageUrl ? (
+                        <img
+                          src={formData.imageUrl}
+                          alt="Xem trước"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/images/menu/goi-cuon-tom-thit.jpg';
+                          }}
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400">Xem trước</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="col-span-2">
@@ -446,6 +478,46 @@ export default function MenuManagement() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 p-5 space-y-4 text-left">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">Xác nhận xóa món ăn?</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Bạn có chắc muốn xóa món <strong>{deletingItem.name}</strong> ({Number(deletingItem.price).toLocaleString('vi-VN')} đ) khỏi thực đơn?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeletingItem(null)}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(deletingItem)}
+                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                Xác nhận xóa
+              </button>
+            </div>
           </div>
         </div>
       )}

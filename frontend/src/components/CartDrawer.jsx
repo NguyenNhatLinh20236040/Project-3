@@ -10,11 +10,9 @@ import {
   ShoppingBag, 
   CheckCircle2, 
   Utensils, 
-  Package, 
   Send,
   AlertCircle
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export default function CartDrawer() {
   const { 
@@ -28,9 +26,11 @@ export default function CartDrawer() {
     setIsDrawerOpen 
   } = useCart();
 
-  const [orderType, setOrderType] = useState('DINE_IN');
+  // shortcut: takeaway is hidden, bring the choice back once POS has a screen for orders without a table
+  const orderType = 'DINE_IN';
   const [tables, setTables] = useState([]);
   const [selectedTableId, setSelectedTableId] = useState('');
+  const [confirmOccupiedTable, setConfirmOccupiedTable] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [orderNote, setOrderNote] = useState('');
@@ -42,20 +42,62 @@ export default function CartDrawer() {
     if (isDrawerOpen) {
       tableApi.getTables()
         .then((res) => {
-          setTables(res || []);
-          if (res && res.length > 0 && !selectedTableId) {
-            setSelectedTableId(res[0].id);
+          const list = res || [];
+          setTables(list);
+          const qrParam =
+            new URLSearchParams(window.location.search).get('table') ||
+            sessionStorage.getItem('qrTable');
+          if (qrParam) {
+            const normalized = qrParam.trim().toUpperCase();
+            const matched = list.find(
+              (t) =>
+                t.status !== 'RESERVED' &&
+                (String(t.tableNumber).toUpperCase() === normalized || String(t.id) === normalized)
+            );
+            if (matched) {
+              setSelectedTableId(String(matched.id));
+            }
           }
         })
         .catch((err) => console.error('Failed to load tables', err));
     }
   }, [isDrawerOpen]);
 
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') handleClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDrawerOpen]);
+
   if (!isDrawerOpen) return null;
+
+  const selectedTable = tables.find((t) => String(t.id) === String(selectedTableId));
+  const isSelectedOccupied = selectedTable?.status === 'OCCUPIED';
 
   const handleCheckout = async (e) => {
     e.preventDefault();
     if (items.length === 0) return;
+    if (orderType === 'DINE_IN') {
+      if (!selectedTableId) {
+        setError('Vui lòng chọn số bàn bạn đang ngồi trước khi gửi đơn');
+        return;
+      }
+      if (selectedTable?.status === 'RESERVED') {
+        setError('Bàn này đã được khách đặt trước, vui lòng chọn bàn khác');
+        return;
+      }
+      if (isSelectedOccupied && !confirmOccupiedTable) {
+        setError('Bàn đang có khách. Vui lòng tích xác nhận bạn đang ngồi tại bàn này để gọi thêm món');
+        return;
+      }
+    }
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setError('Vui lòng nhập Họ tên và Số điện thoại nhận món');
+      return;
+    }
     setError('');
     setLoading(true);
 
@@ -63,18 +105,19 @@ export default function CartDrawer() {
       const payload = {
         tableId: orderType === 'DINE_IN' ? Number(selectedTableId) : null,
         orderType,
-        note: `Khách: ${customerName || 'Vãng lai'} (${customerPhone || 'Không có SĐT'}) - Ghi chú: ${orderNote}`,
+        note: `Khách: ${customerName.trim()} (${customerPhone.trim()})`,
         serverName: 'Đặt món trực tuyến',
         items: items.map((i) => ({
           menuItemId: i.id,
           quantity: i.quantity,
-          note: i.note || '',
+          note: orderNote.trim(),
         })),
       };
 
       const res = await orderApi.createCustomerOrder(payload);
-      setSuccessOrder(res);
+      setSuccessOrder({ ...res, total: totalAmount });
       clearCart();
+      setOrderNote('');
     } catch (err) {
       setError(err.message || 'Gửi đơn hàng thất bại');
     } finally {
@@ -116,26 +159,25 @@ export default function CartDrawer() {
                 <CheckCircle2 className="w-10 h-10" />
               </div>
               <h4 className="text-xl font-bold text-slate-900">Đặt Món Thành Công!</h4>
-              <p className="text-xs text-slate-600 max-w-xs">
-                Đơn hàng của bạn đã được chuyển tới nhà bếp. Mã đơn hàng của bạn là:
+              <p className="text-xs text-slate-600 max-w-xs leading-relaxed">
+                Yêu cầu gọi món của quý khách đã được ghi nhận. Nhân viên phục vụ sẽ đến bàn để xác nhận lại thực đơn, xin quý khách vui lòng đợi trong giây lát!
               </p>
-              <div className="px-4 py-2 bg-amber-50 border border-amber-300 rounded-xl font-mono font-bold text-base text-amber-800">
-                {successOrder.orderNumber}
+              <div className="w-full max-w-xs p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-slate-700 space-y-1.5">
+                {successOrder.tableNumber && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Bàn phục vụ:</span>
+                    <strong className="text-slate-900">{successOrder.tableNumber} ({successOrder.zone})</strong>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Tổng giá trị tạm tính:</span>
+                  <strong className="text-amber-700">{successOrder.total.toLocaleString('vi-VN')} đ</strong>
+                </div>
               </div>
-              <div className="text-xs text-slate-500">
-                Tổng giá trị: <strong className="text-slate-900">{Number(successOrder.finalAmount).toLocaleString('vi-VN')} đ</strong>
-              </div>
-              <div className="flex flex-col w-full gap-2 pt-4">
-                <Link
-                  to={`/tracking?query=${successOrder.orderNumber}`}
-                  onClick={handleClose}
-                  className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-md transition-colors"
-                >
-                  Theo Dõi Tiến Độ Đơn Hàng
-                </Link>
+              <div className="flex flex-col w-full gap-2 pt-2">
                 <button
                   onClick={handleClose}
-                  className="w-full py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-colors"
+                  className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-md transition-colors cursor-pointer"
                 >
                   Tiếp Tục Xem Thực Đơn
                 </button>
@@ -165,8 +207,13 @@ export default function CartDrawer() {
                       className="flex gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200/60"
                     >
                       <img
-                        src={item.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200'}
+                        src={item.imageUrl || '/images/menu/goi-cuon-tom-thit.jpg'}
                         alt={item.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/images/menu/goi-cuon-tom-thit.jpg';
+                        }}
                         className="w-16 h-16 rounded-lg object-cover shrink-0"
                       />
                       <div className="flex-1 min-w-0">
@@ -176,28 +223,34 @@ export default function CartDrawer() {
                         </p>
                         
                         <div className="flex items-center justify-between mt-2">
-                          <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-200 px-1.5 py-0.5">
+                          <div className="flex items-center gap-1.5 bg-white rounded-lg border border-slate-200 p-0.5">
                             <button
+                              type="button"
                               onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                              className="text-slate-500 hover:text-slate-900"
+                              aria-label="Giảm số lượng"
+                              className="min-w-7 min-h-7 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                             >
-                              <Minus className="w-3 h-3" />
+                              <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="text-xs font-bold text-slate-800 w-4 text-center">
+                            <span className="text-xs font-bold text-slate-800 w-5 text-center tabular-nums">
                               {item.quantity}
                             </span>
                             <button
+                              type="button"
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                              className="text-slate-500 hover:text-slate-900"
+                              aria-label="Tăng số lượng"
+                              className="min-w-7 min-h-7 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                             >
-                              <Plus className="w-3 h-3" />
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
                           <button
+                            type="button"
                             onClick={() => removeFromCart(item.id)}
-                            className="text-slate-400 hover:text-rose-600 p-1 transition-colors"
+                            className="min-w-7 min-h-7 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-md transition-colors cursor-pointer"
                             title="Xóa món"
+                            aria-label={`Xóa món ${item.name}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -211,72 +264,82 @@ export default function CartDrawer() {
               {/* Order form & Checkout button */}
               {items.length > 0 && (
                 <div className="p-6 bg-slate-50 border-t border-slate-200 space-y-4">
-                  {/* Dine in vs Takeaway */}
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-slate-200/70 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setOrderType('DINE_IN')}
-                      className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                        orderType === 'DINE_IN'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Utensils className="w-3.5 h-3.5" /> Dùng Tại Bàn
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOrderType('TAKEAWAY')}
-                      className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                        orderType === 'TAKEAWAY'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Package className="w-3.5 h-3.5" /> Mang Về
-                    </button>
-                  </div>
-
                   {/* Form fields */}
                   <div className="space-y-2">
                     {orderType === 'DINE_IN' && (
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
-                          Chọn số bàn của bạn:
+                          Chọn số bàn của bạn: <span className="text-rose-500">*</span>
                         </label>
                         <select
                           value={selectedTableId}
-                          onChange={(e) => setSelectedTableId(e.target.value)}
+                          onChange={(e) => {
+                            setSelectedTableId(e.target.value);
+                            setConfirmOccupiedTable(false);
+                            setError('');
+                          }}
                           className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
                         >
+                          <option value="">-- Vui lòng chọn số bàn đang ngồi --</option>
                           {tables.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.tableNumber} ({t.zone} - {t.capacity} chỗ) - Trạng thái: {t.status === 'AVAILABLE' ? 'Trống' : 'Có khách'}
+                            <option key={t.id} value={t.id} disabled={t.status === 'RESERVED'}>
+                              {t.tableNumber} ({t.zone} - {t.capacity} chỗ){' '}
+                              {t.status === 'AVAILABLE'
+                                ? '• Bàn trống'
+                                : t.status === 'RESERVED'
+                                ? '• (Đã đặt trước)'
+                                : '• Đang phục vụ (Gọi thêm món)'}
                             </option>
                           ))}
                         </select>
+
+                        {isSelectedOccupied && (
+                          <label className="mt-2 flex items-start gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={confirmOccupiedTable}
+                              onChange={(e) => {
+                                setConfirmOccupiedTable(e.target.checked);
+                                setError('');
+                              }}
+                              className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                            />
+                            <span>
+                              Bàn <strong>{selectedTable.tableNumber}</strong> hiện đang có khách dùng bữa. Tôi xác nhận đang ngồi tại bàn này và muốn gọi thêm món.
+                            </span>
+                          </label>
+                        )}
                       </div>
                     )}
 
                     <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Họ tên của bạn"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
-                      />
-                      <input
-                        type="tel"
-                        placeholder="Số điện thoại"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
-                      />
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          maxLength={100}
+                          placeholder="Họ tên của bạn *"
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                        />
+                      </div>
+                      <div>
+                        <input
+                          type="tel"
+                          required
+                          maxLength={20}
+                          placeholder="Số điện thoại *"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                        />
+                      </div>
                     </div>
 
                     <input
                       type="text"
+                      maxLength={255}
                       placeholder="Ghi chú món (VD: ít đường, không cay...)"
                       value={orderNote}
                       onChange={(e) => setOrderNote(e.target.value)}
