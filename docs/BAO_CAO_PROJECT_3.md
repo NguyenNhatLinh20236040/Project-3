@@ -86,9 +86,10 @@ Hệ thống nghiên cứu các giải pháp thương mại tiêu biểu trên t
 - **Lý do lựa chọn Java Spring Boot 3:** Framework doanh nghiệp mạnh mẽ, độ ổn định và an toàn bảo mật cao, hệ sinh thái dependency injection (IoC), transaction management tự động và cộng đồng hỗ trợ lớn.
 - **Spring Security + JWT:** Đảm bảo bảo vệ tài nguyên API chặt chẽ, hỗ trợ phân quyền theo phương thức HTTP và vai trò người dùng (Role-Based Access Control).
 
-#### Cơ sở dữ liệu: H2 Database kết hợp Profile MySQL
-- **H2 In-Memory Database:** Được cấu hình làm cơ sở dữ liệu mặc định, khởi chạy ngay lập tức mà không yêu cầu cài đặt cài đặt DBMS cục bộ, tự động nạp sẵn dữ liệu mẫu thực đơn phong phú và tài khoản demo.
-- **MySQL Profile:** Cung cấp sẵn file `application-mysql.properties` chuẩn cho phép chuyển đổi sang MySQL Server khi nộp bài hoặc triển khai thực tế chỉ bằng tham số cấu hình.
+#### Cơ sở dữ liệu: Flyway Migration (V1–V5) với H2 Database & MySQL Profile
+- **Flyway Versioned Migration & Hibernate Validate:** Toàn bộ 15 bảng cơ sở dữ liệu được quản lý phiên bản nghiêm ngặt thông qua 5 bản migration (`V1` $\rightarrow$ `V5`) tại `db/migration/`, kết hợp cấu hình `spring.jpa.hibernate.ddl-auto=validate` đảm bảo tính toàn vẹn giữa Entity và Schema.
+- **H2 In-Memory Database:** Được cấu hình làm môi trường chạy mặc định và kiểm thử tự động, khởi chạy tức thì và nạp sẵn dữ liệu mẫu qua `DataInitializer`.
+- **MySQL Profile:** Cung cấp sẵn file `application-mysql.properties` chuẩn cho phép chuyển đổi sang MySQL Server khi triển khai thực tế chỉ bằng tham số cấu hình (`--spring.profiles.active=mysql`).
 
 ### 3.2 Kiến trúc tổng thể của hệ thống
 Hệ thống được xây dựng theo mô hình **Client-Server kiến trúc 3 lớp (3-Tier Layered Architecture)**:
@@ -192,25 +193,42 @@ flowchart LR
 ```
 
 ### 4.3 Thiết kế Cơ sở dữ liệu (ERD & Data Dictionary)
+Hệ thống quản lý schema thông qua **Flyway Migration (`V1` $\rightarrow$ `V5`)** với **15 bảng chuẩn hóa** (chi tiết đặc tả tại [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md)):
+- **Bảo toàn Snapshot bất biến (`V2`):** Bảng `order_items` lưu trữ `item_name_snapshot` và `unit_price` tại thời điểm đặt món để lịch sử hóa đơn không bị biến đổi khi thực đơn thay đổi giá/tên.
+- **Mô hình hóa Phiên phục vụ & Gán bàn (`V3`):** Tách `dining_sessions` và `table_assignments` theo hướng Expand/Contract tương thích ngược với `orders.table_id`.
+- **Tách biệt Thanh toán & Lịch sử Audit (`V4`):** Lưu trữ giao dịch độc lập tại `payments`, `payment_transactions` (kèm `idempotency_key`) và ghi vết trạng thái append-only tại `order_status_history`, `order_item_status_history`.
+- **Schema Điều phối Bếp KDS (`V5`):** Bổ sung `kitchen_tickets` và `kitchen_ticket_items` phục vụ hàng đợi chế biến tại bếp.
+
 #### Sơ đồ Quan hệ Thực thể (ERD):
 ```mermaid
 erDiagram
-    USERS ||--o{ ORDERS : "phục vụ bởi"
-    CATEGORIES ||--|{ MENU_ITEMS : "chứa"
-    RESTAURANT_TABLES ||--o{ RESERVATIONS : "được xếp cho"
-    RESTAURANT_TABLES ||--o{ ORDERS : "phục vụ tại"
-    ORDERS ||--|{ ORDER_ITEMS : "bao gồm"
-    MENU_ITEMS ||--o{ ORDER_ITEMS : "được chọn trong"
+    CATEGORIES ||--o{ MENU_ITEMS : "chứa"
+    RESTAURANT_TABLES ||--o{ RESERVATIONS : "được yêu cầu"
+    RESTAURANT_TABLES ||--o{ TABLE_ASSIGNMENTS : "được gán vào"
+    RESERVATIONS ||--o| DINING_SESSIONS : "mở phiên"
+    DINING_SESSIONS ||--o{ TABLE_ASSIGNMENTS : "sử dụng bàn"
+    DINING_SESSIONS ||--o{ ORDERS : "bao gồm"
+    RESTAURANT_TABLES ||--o{ ORDERS : "phục vụ tại (legacy)"
+    ORDERS ||--|{ ORDER_ITEMS : "chi tiết món"
+    MENU_ITEMS ||--o{ ORDER_ITEMS : "tham chiếu"
+    ORDERS ||--o{ PAYMENTS : "thanh toán"
+    PAYMENTS ||--|{ PAYMENT_TRANSACTIONS : "giao dịch"
+    ORDERS ||--o{ ORDER_STATUS_HISTORY : "lịch sử đơn"
+    ORDER_ITEMS ||--o{ ORDER_ITEM_STATUS_HISTORY : "lịch sử món"
+    ORDERS ||--o{ KITCHEN_TICKETS : "điều phối bếp"
+    KITCHEN_TICKETS ||--|{ KITCHEN_TICKET_ITEMS : "chứa món bếp"
+    ORDER_ITEMS ||--o| KITCHEN_TICKET_ITEMS : "chế biến"
 
     USERS {
         bigint id PK
-        varchar username
+        varchar username UK
         varchar password
         varchar full_name
         varchar role
         varchar phone
         varchar email
         boolean active
+        timestamp created_at
     }
 
     CATEGORIES {
@@ -223,7 +241,7 @@ erDiagram
     MENU_ITEMS {
         bigint id PK
         varchar name
-        text description
+        varchar description
         decimal price
         varchar image_url
         bigint category_id FK
@@ -235,7 +253,7 @@ erDiagram
 
     RESTAURANT_TABLES {
         bigint id PK
-        varchar table_number
+        varchar table_number UK
         int capacity
         varchar zone
         varchar status
@@ -248,25 +266,48 @@ erDiagram
         varchar customer_phone
         varchar customer_email
         int guest_count
-        datetime reservation_time
+        timestamp reservation_time
         bigint table_id FK
         varchar status
-        text special_requests
-        datetime created_at
+        varchar special_requests
+        timestamp created_at
+    }
+
+    DINING_SESSIONS {
+        bigint id PK
+        varchar session_code UK
+        bigint reservation_id FK
+        int guest_count
+        varchar status
+        timestamp started_at
+        timestamp closed_at
+        varchar opened_by
+        varchar closed_by
+    }
+
+    TABLE_ASSIGNMENTS {
+        bigint id PK
+        bigint dining_session_id FK
+        bigint table_id FK
+        timestamp assigned_at
+        timestamp released_at
+        varchar assigned_by
+        varchar release_reason
     }
 
     ORDERS {
         bigint id PK
-        varchar order_number
+        varchar order_number UK
         bigint table_id FK
+        bigint dining_session_id FK
         varchar order_type
         varchar status
         decimal total_amount
         int discount_percent
         decimal final_amount
         varchar payment_method
-        datetime payment_time
-        datetime created_at
+        timestamp payment_time
+        timestamp created_at
         varchar note
         varchar server_name
     }
@@ -275,10 +316,77 @@ erDiagram
         bigint id PK
         bigint order_id FK
         bigint menu_item_id FK
+        varchar item_name_snapshot
         int quantity
         decimal price
+        decimal unit_price
         varchar note
         varchar status
+    }
+
+    PAYMENTS {
+        bigint id PK
+        bigint order_id FK
+        decimal amount
+        varchar currency
+        varchar status
+        varchar method
+        timestamp created_at
+        timestamp completed_at
+        varchar created_by
+    }
+
+    PAYMENT_TRANSACTIONS {
+        bigint id PK
+        bigint payment_id FK
+        varchar provider
+        varchar provider_transaction_id
+        varchar idempotency_key UK
+        decimal amount
+        varchar status
+        timestamp created_at
+    }
+
+    ORDER_STATUS_HISTORY {
+        bigint id PK
+        bigint order_id FK
+        varchar from_status
+        varchar to_status
+        varchar actor
+        timestamp occurred_at
+        varchar reason
+    }
+
+    ORDER_ITEM_STATUS_HISTORY {
+        bigint id PK
+        bigint order_item_id FK
+        varchar from_status
+        varchar to_status
+        varchar actor
+        timestamp occurred_at
+        varchar reason
+    }
+
+    KITCHEN_TICKETS {
+        bigint id PK
+        varchar ticket_number UK
+        bigint order_id FK
+        varchar status
+        timestamp created_at
+        timestamp started_at
+        timestamp completed_at
+    }
+
+    KITCHEN_TICKET_ITEMS {
+        bigint id PK
+        bigint kitchen_ticket_id FK
+        bigint order_item_id UK
+        bigint station_id
+        varchar status
+        timestamp queued_at
+        timestamp started_at
+        timestamp ready_at
+        int priority_score
     }
 ```
 
@@ -291,33 +399,36 @@ sequenceDiagram
     participant POS as Frontend (POS Order)
     participant OrderCtrl as OrderController
     participant OrderSvc as OrderService
-    participant TableRepo as TableRepository
-    participant OrderRepo as OrderRepository
+    participant SessionRepo as DiningSession & TableAssignment
+    participant OrderRepo as Order & StatusHistory
+    participant PaymentRepo as Payment & Transaction
 
     NhânViên ->> POS: Chọn bàn trên sơ đồ và chọn các món ăn
-    NhânViên ->> POS: Nhấn [Gửi Bếp & Lưu Đơn]
+    NhânViên ->> POS: Nhấn [Gửi Bếp & Lưu]
     POS ->> OrderCtrl: POST /api/orders (tableId, items[])
     OrderCtrl ->> OrderSvc: createOrder(request)
-    OrderSvc ->> TableRepo: Cập nhật status bàn = OCCUPIED
-    OrderSvc ->> OrderRepo: Lưu Order & OrderItems (status: PENDING)
-    OrderSvc -->> POS: Trả về OrderDto (orderNumber: ORD-...)
+    OrderSvc ->> SessionRepo: Mở DiningSession (OPEN), tạo TableAssignment & đổi bàn = OCCUPIED
+    OrderSvc ->> OrderRepo: Lưu Order, OrderItems (snapshot tên & giá) + ghi OrderStatusHistory
+    OrderSvc -->> POS: Trả về OrderDto (orderNumber: ORD-..., sessionCode: SES-...)
     POS -->> NhânViên: Thông báo tạo đơn thành công, bàn chuyển sang màu Đỏ
 
     Note over NhânViên,POS: Khi khách kết thúc bữa ăn và yêu cầu thanh toán
     NhânViên ->> POS: Chọn hình thức thanh toán (VietQR / Tiền mặt / Thẻ)
-    POS ->> OrderCtrl: POST /api/orders/{id}/checkout (discountPercent, paymentMethod)
+    POS ->> OrderCtrl: POST /api/orders/{id}/checkout (discountPercent, paymentMethod, expectedTotal)
     OrderCtrl ->> OrderSvc: checkout(id, request)
-    OrderSvc ->> TableRepo: Cập nhật status bàn = AVAILABLE (Bàn Trống)
-    OrderSvc ->> OrderRepo: Cập nhật Order status = PAID, paymentTime
+    OrderSvc ->> PaymentRepo: Tạo Payment (SUCCEEDED) & PaymentTransaction (idempotencyKey)
+    OrderSvc ->> SessionRepo: Đóng DiningSession (CLOSED), giải phóng TableAssignment & bàn = AVAILABLE
+    OrderSvc ->> OrderRepo: Cập nhật Order status = PAID + ghi OrderStatusHistory
     OrderSvc -->> POS: Trả về hóa đơn đã thanh toán thành công
     POS -->> NhânViên: Hiển thị hóa đơn hoàn tất, in phiếu thanh toán
 ```
 
 ### 4.5 Thiết kế giao diện người dùng (UI/UX) và RESTful API
-Danh sách các Endpoints chính:
-| Phương thức | URI Endpoint | Mô tả chức năng | Quyền hạn |
+Danh sách các Endpoints chính được phân quyền chặt chẽ qua `SecurityConfig` (Public cho khách hàng, `ROLE_STAFF` / `ROLE_ADMIN` cho nghiệp vụ POS và `ROLE_ADMIN` cho quản trị hệ thống):
+| Phương thức | URI Endpoint | Mô tả chức năng | Quyền hạn thực thi |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/login` | Đăng nhập hệ thống, sinh JWT Token | Public |
+| `POST` | `/api/auth/register` | Tạo tài khoản mới | ROLE_ADMIN |
 | `GET` | `/api/categories` | Lấy danh sách tất cả các danh mục | Public |
 | `GET` | `/api/menu` | Tìm kiếm, lọc danh sách món ăn theo tiêu chí | Public |
 | `POST` | `/api/menu` | Thêm món ăn mới vào thực đơn | ROLE_ADMIN |
@@ -326,9 +437,12 @@ Danh sách các Endpoints chính:
 | `POST` | `/api/reservations` | Khách hàng tạo yêu cầu đặt bàn trực tuyến | Public |
 | `GET` | `/api/reservations/lookup` | Khách hàng tra cứu đặt bàn theo số điện thoại | Public |
 | `PATCH` | `/api/reservations/{id}/status`| Duyệt, tiếp đón hoặc hủy đơn đặt bàn | Staff, Admin |
-| `POST` | `/api/orders` | Nhân viên POS mở bàn và gọi món | Staff, Admin |
+| `POST` | `/api/orders/customer` | Khách hàng tự đặt món trực tuyến / tại bàn | Public |
+| `POST` | `/api/orders` | Nhân viên POS gọi món; bàn đang có hóa đơn mở thì món vào hóa đơn đó | Staff, Admin |
 | `POST` | `/api/orders/{id}/items` | Thêm món vào đơn đang phục vụ của bàn | Staff, Admin |
-| `POST` | `/api/orders/{id}/checkout` | Thanh toán hóa đơn và giải phóng bàn ăn | Staff, Admin |
+| `PATCH` | `/api/orders/items/{itemId}/status` | Chuyển trạng thái món từng bước: chờ nấu, đang nấu, đã ra món | Staff, Admin |
+| `POST` | `/api/orders/items/{itemId}/cancel` | Hủy hoặc giảm số phần của món đang chờ nấu, bắt buộc ghi lý do | Staff, Admin |
+| `POST` | `/api/orders/{id}/checkout` | Thanh toán hóa đơn, lưu giao dịch và giải phóng bàn ăn | Staff, Admin |
 | `GET` | `/api/statistics/dashboard` | Thống kê doanh thu, tỷ lệ bàn, top 5 món | ROLE_ADMIN |
 
 ---
@@ -336,27 +450,45 @@ Danh sách các Endpoints chính:
 ## CHƯƠNG 5. CÀI ĐẶT VÀ ĐÁNH GIÁ KẾT QUẢ
 
 ### 5.1 Hiện thực hóa giải pháp (Implementation)
-- **Backend:** Xây dựng hoàn chỉnh bằng Java 23 / Spring Boot 3.3.5 với 7 JPA Repositories, 7 Services, 7 REST Controllers và Global Exception Handler chuẩn. Khởi chạy ổn định tại cổng `8080`.
-- **Frontend:** Xây dựng bằng React 19 + Vite 8.3 + Tailwind CSS v4, chia rõ các phân hệ Khách hàng (`/`, `/menu`, `/reservation`, `/tracking`), POS (`/pos/tables`, `/pos/order`) và Quản trị (`/admin/dashboard`, `/admin/menu`, `/admin/tables`, `/admin/reservations`, `/admin/orders`). Khởi chạy ổn định tại cổng `5173`.
-- **Cơ chế nạp dữ liệu tự động (Data Initializer):** Tự động tạo 2 tài khoản mẫu (admin/staff), 6 danh mục ẩm thực, 13 món ăn hảo hạng, 12 bàn ăn tại 3 khu vực, đơn đặt bàn mẫu và 7 ngày lịch sử đơn hàng để biểu đồ thống kê hiển thị trực quan ngay lập tức.
+- **Backend:** Xây dựng bằng Java 21 / Spring Boot 3.3.5 với **14 JPA Entities, 14 Spring Data JPA Repositories, 7 Services, 7 REST Controllers**, phân quyền RBAC 3 tầng (`SecurityConfig`), Global Exception Handler và **5 kịch bản Flyway Migration (`V1`–`V5`)** cho 15 bảng cơ sở dữ liệu. Khởi chạy ổn định tại cổng `8080`.
+- **Frontend:** Xây dựng bằng React 19 + Vite + Tailwind CSS v4, bọc bởi `AuthProvider`, `CartProvider`, `ToastProvider` và bảo vệ bởi `ProtectedRoute`, gồm các phân hệ Khách hàng (`/`, `/menu`, `/reservation`, `/tracking`), Đăng nhập (`/login`), POS (`/pos/tables`, `/pos/order`, `/pos/reservations`) và Quản trị (`/admin/dashboard`, `/admin/menu`, `/admin/tables`, `/admin/orders`). Khởi chạy tại cổng `5173`.
+- **Cơ chế nạp dữ liệu tự động (`DataInitializer`):** Tự động tạo 2 tài khoản mẫu (`admin`/`staff`), 6 danh mục ẩm thực, 13 món ăn (với tài nguyên ảnh tĩnh nội bộ `/images/menu/*.jpg`), 12 bàn ăn tại 3 khu vực, đơn đặt bàn mẫu và 7 ngày lịch sử hóa đơn đã thanh toán (hóa đơn mẫu không có phiên phục vụ và giao dịch thanh toán đi kèm).
 
-### 5.2 Kịch bản kiểm thử (Test Cases Matrix)
+### 5.2 Kịch bản kiểm thử (Test Cases Matrix & Automated Tests)
+#### A. Kiểm thử tự động Backend & Database (JUnit 5 / SpringBootTest):
+- [`DatabaseMigrationTest`](../backend/src/test/java/com/restaurant/management/database/DatabaseMigrationTest.java): Kiểm định thực thi đầy đủ Flyway `V1` $\rightarrow$ `V5` và sự tồn tại của toàn bộ 15 bảng.
+- [`SchemaIntegrityTest`](../backend/src/test/java/com/restaurant/management/database/SchemaIntegrityTest.java): Kiểm định khóa ngoại (FK), ràng buộc duy nhất (Unique) và chống dữ liệu mồ côi.
+- [`OrderSnapshotTest`](../backend/src/test/java/com/restaurant/management/service/OrderSnapshotTest.java): Đảm bảo đổi giá/tên trên `MenuItem` không làm sai lệch hóa đơn cũ và chặn thêm món vào đơn đã `PAID`/`CANCELLED`.
+- [`DiningSessionMigrationTest`](../backend/src/test/java/com/restaurant/management/database/DiningSessionMigrationTest.java): Kiểm định mở/đóng `DiningSession` và giải phóng `TableAssignment` khi thanh toán hoặc hủy đơn.
+- [`PaymentAndHistoryTest`](../backend/src/test/java/com/restaurant/management/service/PaymentAndHistoryTest.java): Kiểm định sinh bản ghi `Payment`, `PaymentTransaction`, chặn thanh toán trùng (idempotency) và ghi vết `OrderStatusHistory` / `OrderItemStatusHistory`.
+- [`KitchenSchemaTest`](../backend/src/test/java/com/restaurant/management/database/KitchenSchemaTest.java): Kiểm định ràng buộc toàn vẹn của `KitchenTicket` và `KitchenTicketItem`.
+- [`SecurityRbacTest`](../backend/src/test/java/com/restaurant/management/config/SecurityRbacTest.java): Kiểm định phân quyền truy cập API theo 3 vai trò (Guest, `ROLE_STAFF`, `ROLE_ADMIN`), chặn truy cập trái phép vào các API nội bộ và quản trị; dữ liệu gọi món sai định dạng trả HTTP 400.
+- [`TableBillingTest`](../backend/src/test/java/com/restaurant/management/service/TableBillingTest.java): Kiểm định mỗi bàn một hóa đơn mở, hủy món có lý do, trạng thái bàn khi còn đơn, và hai máy thao tác cùng lúc không tạo hai hóa đơn hay hai giao dịch.
+- [`JwtTokenProviderTest`](../backend/src/test/java/com/restaurant/management/config/JwtTokenProviderTest.java): Kiểm định khóa ký JWT tự sinh khi không cấu hình và giữ nguyên phiên khi có cấu hình.
+
+#### B. Kịch bản kiểm thử chức năng (Functional Test Cases):
 | Mã TC | Tên Kịch Bản Kiểm Thử | Dữ Liệu Đầu Vào | Kết Quả Mong Đợi | Kết Quả Thực Tế | Trạng Thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **TC01** | Khách hàng xem danh mục và tìm kiếm món ăn | Từ khóa "Bò", lọc "Món Chính" | Danh sách trả về chính xác món Bò Bít Tết Sốt Tiêu | Hiển thị đúng món và đơn giá | **PASSED** |
 | **TC02** | Khách hàng đặt bàn trực tuyến | Họ tên, SĐT, Ngày/Giờ, Số người, Khu vực | Tạo đơn trạng thái `PENDING`, trả về mã `RES-...` | Lưu vào CSDL, hiển thị màn hình chúc mừng | **PASSED** |
 | **TC03** | Khách hàng tra cứu đặt bàn bằng SĐT | Nhập SĐT "0912345678" | Tìm thấy thông tin đặt bàn của Trần Hoàng Nam | Hiển thị chi tiết ngày giờ và bàn được xếp | **PASSED** |
 | **TC04** | Đăng nhập tài khoản Admin | Username: `admin`, Password: `123456` | Trả về JWT Token hợp lệ, mở menu Quản trị | Đăng nhập thành công, mở khóa tính năng Admin | **PASSED** |
-| **TC05** | Nhân viên xem sơ đồ bàn và mở đơn gọi món | Chọn Bàn 01 (Trống) -> Thêm món vào bàn | Bàn chuyển sang `OCCUPIED` (Có khách), sinh mã `ORD-...` | Sơ đồ bàn đổi sang màu Đỏ, đơn hàng được lưu | **PASSED** |
-| **TC06** | Thu ngân thanh toán hóa đơn bằng VietQR | Bấm [VietQR CK] -> Chọn giảm giá 10% | Hiển thị mã QR động theo số tiền, xác nhận thanh toán | Bàn được giải phóng về `AVAILABLE` (Trống) | **PASSED** |
+| **TC05** | Nhân viên xem sơ đồ bàn và mở đơn gọi món | Chọn Bàn 01 (Trống) -> Thêm món vào bàn | Mở `DiningSession`, bàn chuyển `OCCUPIED`, sinh mã `ORD-...` | Sơ đồ bàn đổi sang màu Đỏ, đơn & lịch sử được lưu | **PASSED** |
+| **TC06** | Thu ngân thanh toán hóa đơn bằng VietQR | Bấm [VietQR CK] -> Chọn giảm giá 10% | Lưu `Payment` + `PaymentTransaction`, đóng `DiningSession` | Bàn được giải phóng về `AVAILABLE` (Trống) | **PASSED** |
 | **TC07** | Admin xem biểu đồ doanh thu và top món | Truy cập Dashboard | Hiển thị doanh thu hôm nay, biểu đồ cột 7 ngày và top 5 món | Dữ liệu trực quan chính xác | **PASSED** |
 
-### 5.3 Đánh giá kết quả và hướng phát triển
-- **Đánh giá kết quả đạt được:**
-  - Hoàn thành đầy đủ 100% các mục tiêu đặt ra của môn học Project 3 (IT3940) theo chuẩn chuẩn đầu ra CLO1 - CLO5.
-  - Ứng dụng chạy mượt mà, thời gian phản hồi tức thì, giao diện trực quan thẩm mỹ cao chuẩn phong cách ẩm thực hiện đại.
-  - Phân quyền bảo mật chặt chẽ giữa Khách hàng, Nhân viên POS và Quản trị viên.
-- **Hướng phát triển trong Đồ án Tốt nghiệp:**
-  - Tích hợp WebSocket (Spring STOMP) để đồng bộ trạng thái bàn ăn và tiến độ chế biến món ăn đến màn hình nhà bếp (KDS) không cần tải lại trang.
-  - Tích hợp cổng thanh toán trực tuyến chính thức qua VNPay Sandbox / MoMo API.
-  - Triển khai Container hóa với Docker và Kubernetes trên môi trường Cloud (AWS / GCP).
+#### C. Kiểm toán Giao diện & Trải nghiệm người dùng (UI/UX Audit):
+Đã thực hiện kiểm thử tự động trên 11 routes $\times$ 3 kích thước màn hình (`1440x900`, `768x900`, `390x900`) bằng Playwright, axe-core 4.14.0 và Lighthouse 13.6.0 (lưu trữ hơn 40 ảnh chụp thực tế tại [`audit/screenshots/`](../audit/screenshots/) và báo cáo chi tiết tại [`audit/report.md`](../audit/report.md)).
+
+### 5.3 Đánh giá kết quả, hạn chế hiện tại và hướng phát triển
+- **Kết quả đã đạt được:**
+  - Hoàn thiện kiến trúc Full-Stack (Spring Boot 3 + React 19) với các màn hình nghiệp vụ chạy xuyên suốt từ Đặt bàn $\rightarrow$ Mở bàn/Gọi món $\rightarrow$ Thanh toán $\rightarrow$ Thống kê.
+  - Hoàn thiện cơ chế phân quyền bảo mật RBAC đa tầng trên cả Backend (`SecurityConfig` + `SecurityRbacTest`) lẫn Frontend (`ProtectedRoute` + `WorkspaceLayout`).
+  - Chuẩn hóa toàn bộ tầng cơ sở dữ liệu với 15 bảng qua Flyway Migration (`V1`–`V5`), bảo toàn snapshot giá/tên món, quản lý phiên ăn (`DiningSession`), tách bạch giao dịch thanh toán và lưu vết lịch sử trạng thái (Audit Trail) có kiểm thử tự động bảo vệ.
+  - Hoàn thiện bộ tài liệu đặc tả kiến trúc, nghiệp vụ, sổ tay giải trình codebase và kiểm toán UI/UX.
+- **Các hạn chế hiện tại:**
+  - **Giao diện Bếp (KDS):** Nhân viên cập nhật trạng thái món ngay trên POS; tầng DB đã có `kitchen_tickets` nhưng chưa có màn hình Kitchen Display (KDS) riêng trên Frontend.
+  - **Đồng bộ thời gian thực:** Sơ đồ bàn hiện sử dụng cơ chế polling định kỳ 10 giây (tự động tạm dừng khi ẩn tab), chưa chuyển sang cơ chế đẩy sự kiện qua WebSocket.
+- **Hướng phát triển lên Đồ án Tốt nghiệp:**
+  - Nghiên cứu và thực nghiệm thuật toán điều phối thứ tự chế biến món trong bếp (Kitchen Scheduling) khi nhiều đơn đến đồng thời (chi tiết tại [`RESEARCH_ALGORITHM.md`](RESEARCH_ALGORITHM.md)).
+  - Tích hợp đồng bộ thời gian thực (WebSocket STOMP) cho sơ đồ bàn và màn hình bếp (KDS), kết hợp đánh giá hiệu năng chịu tải thực nghiệm (Redis cache / Message Broker khi có benchmark chứng minh).

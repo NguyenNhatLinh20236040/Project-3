@@ -301,7 +301,7 @@ Phiên phục vụ thực tế của một lượt khách tại nhà hàng.
 | Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PK, AUTO_INCREMENT | Mã phiên phục vụ |
-| `session_code` | VARCHAR(50) | NOT NULL, UNIQUE | Mã phiên hiển thị (`SES-YYYYMMDD-XXXX`) |
+| `session_code` | VARCHAR(50) | NOT NULL, UNIQUE | Mã phiên hiển thị (`SES-YYYYMMDD-XXXXXX`) |
 | `reservation_id` | BIGINT | NULL, FK `reservations(id)` | Phiên mở từ đặt bàn trước (nếu có) |
 | `guest_count` | INT | NOT NULL, DEFAULT 1 | Số khách thực tế |
 | `status` | VARCHAR(20) | NOT NULL, DEFAULT 'OPEN' | OPEN, CLOSING, CLOSED, CANCELLED |
@@ -330,7 +330,7 @@ Hóa đơn / Đơn đặt món.
 | Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PK, AUTO_INCREMENT | Mã đơn hàng |
-| `order_number` | VARCHAR(50) | NOT NULL, UNIQUE | Mã đơn hiển thị (`ORD-YYYYMMDD-XXXX`) |
+| `order_number` | VARCHAR(50) | NOT NULL, UNIQUE | Mã đơn hiển thị (`ORD-YYYYMMDD-XXXXXX`) |
 | `table_id` | BIGINT | NULL, FK `restaurant_tables(id)` | Bàn (cột legacy tương thích ngược) |
 | `dining_session_id` | BIGINT | NULL, FK `dining_sessions(id)` | Phiên phục vụ liên kết |
 | `order_type` | VARCHAR(20) | NOT NULL, DEFAULT 'DINE_IN' | DINE_IN, TAKEAWAY |
@@ -357,13 +357,13 @@ Chi tiết từng món trong đơn kèm giá và tên snapshot bất biến.
 | `price` | DECIMAL(12, 2) | NOT NULL, CHECK >= 0 | Đơn giá ghi nhận |
 | `unit_price` | DECIMAL(12, 2) | NULL | **Đơn giá snapshot** chuẩn |
 | `note` | VARCHAR(255) | NULL | Yêu cầu riêng cho món |
-| `status` | VARCHAR(20) | NOT NULL, DEFAULT 'QUEUED' | QUEUED, COOKING, SERVED |
+| `status` | VARCHAR(20) | NOT NULL, DEFAULT 'QUEUED' | QUEUED, COOKING, SERVED, CANCELLED |
 
 ### 3.10. Bảng `payments` & `payment_transactions`
 Quản lý thanh toán độc lập và chi tiết giao dịch.
 
 - **`payments`**: `id`, `order_id` (FK), `amount` (DECIMAL 12,2), `currency`, `status` (`SUCCEEDED`, `FAILED`, `CANCELLED`), `method` (`CASH`, `BANK_TRANSFER_QR`, `CARD`), `created_at`, `completed_at`, `created_by`, `note`.
-- **`payment_transactions`**: `id`, `payment_id` (FK), `provider`, `provider_transaction_id`, `idempotency_key` (UNIQUE), `amount`, `status`, `metadata`, `created_at`, `updated_at`.
+- **`payment_transactions`**: `id`, `payment_id` (FK), `provider`, `provider_transaction_id`, `idempotency_key` (UNIQUE, giá trị `IDEMP-{orderId}` nên mỗi đơn chỉ có một giao dịch), `amount`, `status`, `metadata`, `created_at`, `updated_at`.
 
 ### 3.11. Bảng `order_status_history` & `order_item_status_history`
 Lưu vết chuyển đổi trạng thái append-only cho mục đích audit và đo lường SLA phục vụ.
