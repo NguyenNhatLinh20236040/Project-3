@@ -1,7 +1,9 @@
 package com.restaurant.management.dto;
 
 import com.restaurant.management.entity.Order;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,8 +21,12 @@ public class CreateOrderRequest {
     private Long diningSessionId;
     @Builder.Default
     private Order.OrderType orderType = Order.OrderType.DINE_IN;
+    @Size(max = 500, message = "Ghi chú đơn tối đa 500 ký tự")
     private String note;
+    @Size(max = 50, message = "Tên người phục vụ tối đa 50 ký tự")
     private String serverName;
     @Builder.Default
+    @Valid
+    @NotNull(message = "Danh sách món không được để trống")
     private List<AddOrderItemRequest> items = new ArrayList<>();
 }

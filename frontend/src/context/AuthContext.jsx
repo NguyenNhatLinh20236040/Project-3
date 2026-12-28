@@ -19,9 +19,14 @@ export const AuthProvider = ({ children }) => {
       }
     }
     setLoading(false);
+
+    const handleUnauthorized = () => setUser(null);
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
   const login = async (username, password) => {
+    sessionStorage.removeItem('justLoggedOut');
     const response = await authApi.login({ username, password });
     const userData = {
       id: response.id,
@@ -36,6 +41,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    sessionStorage.setItem('justLoggedOut', '1');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);

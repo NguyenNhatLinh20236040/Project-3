@@ -1,6 +1,7 @@
 package com.restaurant.management.service;
 
 import com.restaurant.management.dto.AddOrderItemRequest;
+import com.restaurant.management.dto.CheckoutRequest;
 import com.restaurant.management.dto.CreateOrderRequest;
 import com.restaurant.management.dto.OrderDto;
 import com.restaurant.management.entity.*;
@@ -125,7 +126,7 @@ public class OrderSnapshotTest {
         OrderDto created = orderService.createOrder(request);
 
         // Transition to PAID
-        orderService.updateOrderStatus(created.getId(), Order.OrderStatus.PAID);
+        orderService.checkout(created.getId(), CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build());
 
         AddOrderItemRequest addItemRequest = AddOrderItemRequest.builder()
                 .menuItemId(testMenuItem.getId())

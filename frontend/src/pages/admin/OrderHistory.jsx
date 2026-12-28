@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { orderApi } from '../../api/orderApi';
+import BrandLogo from '../../components/common/BrandLogo';
 import { 
   Search, 
   Eye, 
@@ -16,8 +17,11 @@ export default function OrderHistory() {
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [viewingOrder, setViewingOrder] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
+    setCurrentPage(1);
     loadOrders();
   }, [selectedStatus]);
 
@@ -51,10 +55,13 @@ export default function OrderHistory() {
     }
   };
 
+  const totalPages = Math.ceil(orders.length / PAGE_SIZE) || 1;
+  const paginatedOrders = orders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 text-left">
       {/* Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <FileText className="w-6 h-6 text-purple-600" />
@@ -74,7 +81,7 @@ export default function OrderHistory() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="no-print flex items-center gap-2 overflow-x-auto pb-1">
         {['ALL', 'PAID', 'PREPARING', 'SERVED', 'PENDING', 'CANCELLED'].map((st) => (
           <button
             key={st}
@@ -96,7 +103,7 @@ export default function OrderHistory() {
       </div>
 
       {/* Orders Table */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="no-print bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
@@ -116,12 +123,12 @@ export default function OrderHistory() {
                 <tr>
                   <td colSpan="8" className="p-8 text-center text-slate-400">Đang tải lịch sử đơn...</td>
                 </tr>
-              ) : orders.length === 0 ? (
+              ) : paginatedOrders.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="p-8 text-center text-slate-400">Không có đơn hàng nào</td>
                 </tr>
               ) : (
-                orders.map((ord) => (
+                paginatedOrders.map((ord) => (
                   <tr key={ord.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="p-4 font-mono font-bold text-slate-900">
                       {ord.orderNumber}
@@ -139,7 +146,7 @@ export default function OrderHistory() {
                     <td className="p-4 font-semibold text-slate-700">
                       {ord.items?.reduce((s, i) => s + i.quantity, 0) || 0} món
                     </td>
-                    <td className="p-4 font-extrabold text-amber-600">
+                    <td className="p-4 font-extrabold text-amber-600 tabular-nums">
                       {Number(ord.finalAmount).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="p-4">
@@ -168,18 +175,51 @@ export default function OrderHistory() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination bar */}
+        {orders.length > PAGE_SIZE && (
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/60">
+            <span className="text-slate-500">
+              Hiển thị {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, orders.length)} / {orders.length} hóa đơn
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 transition-colors"
+              >
+                Trang trước
+              </button>
+              <span className="font-bold text-slate-800 px-1">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 transition-colors"
+              >
+                Trang sau
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Invoice Detail Modal */}
       {viewingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100">
-            <div className="px-6 py-4 bg-purple-600 text-white flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-sm">Hóa Đơn Chi Tiết</h3>
-                <span className="font-mono text-purple-200 text-xs">{viewingOrder.orderNumber}</span>
+          <div className="receipt-printable bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100">
+            <div className="no-print px-6 py-4 bg-purple-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <BrandLogo asLink={false} size="sm" showText={false} />
+                <div>
+                  <h3 className="font-bold text-sm">Hóa Đơn Chi Tiết</h3>
+                  <span className="font-mono text-purple-200 text-xs">{viewingOrder.orderNumber}</span>
+                </div>
               </div>
-              <button onClick={() => setViewingOrder(null)}>
+              <button onClick={() => setViewingOrder(null)} aria-label="Đóng">
                 <X className="w-5 h-5 text-purple-200 hover:text-white" />
               </button>
             </div>
@@ -242,7 +282,7 @@ export default function OrderHistory() {
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="no-print pt-2 flex justify-end gap-2">
                 <button
                   onClick={() => window.print()}
                   className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-xs"

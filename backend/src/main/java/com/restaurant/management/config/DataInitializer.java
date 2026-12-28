@@ -67,67 +67,67 @@ public class DataInitializer implements CommandLineRunner {
         // 3. Seed Menu Items
         MenuItem m1 = MenuItem.builder()
                 .name("Gỏi Cuốn Tôm Thịt").description("Tôm sú tươi giòn kèm thịt ba chỉ, bún tươi và rau thơm cuốn bánh tráng, chấm tương đậu phộng.")
-                .price(new BigDecimal("75000")).imageUrl("https://images.unsplash.com/photo-1548946526-f69e2424cf45?w=600")
+                .price(new BigDecimal("75000")).imageUrl("/images/menu/goi-cuon-tom-thit.jpg")
                 .category(khaiVi).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(10).build();
 
         MenuItem m2 = MenuItem.builder()
                 .name("Salad Ức Gà Áp Chảo").description("Rau xà lách tươi hữu cơ, cà chua bi, sốt chanh leo chua ngọt kết hợp ức gà nướng thơm lừng.")
-                .price(new BigDecimal("95000")).imageUrl("https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600")
+                .price(new BigDecimal("95000")).imageUrl("/images/menu/salad-uc-ga-ap-chao.jpg")
                 .category(khaiVi).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(12).build();
 
         MenuItem m3 = MenuItem.builder()
                 .name("Nem Rán Hà Nội Truyền Thống").description("Nem giòn rụm với nhân thịt nạc vai, mộc nhĩ, miến dong ăn kèm nước mắm ớt chua ngọt.")
-                .price(new BigDecimal("85000")).imageUrl("https://images.unsplash.com/photo-1544025162-d76694265947?w=600")
+                .price(new BigDecimal("85000")).imageUrl("/images/menu/nem-ran-ha-noi.jpg")
                 .category(khaiVi).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(15).build();
 
         MenuItem m4 = MenuItem.builder()
                 .name("Bò Bít Tết Sốt Tiêu Đen").description("Thăn bò Úc nướng đá mềm mọng sốt hạt tiêu đen Phú Quốc đậm đà kèm khoai tây nghiền.")
-                .price(new BigDecimal("280000")).imageUrl("https://images.unsplash.com/photo-1558030006-450675393462?w=600")
+                .price(new BigDecimal("280000")).imageUrl("/images/menu/bo-bit-tet-sot-tieu-den.jpg")
                 .category(monChinh).isAvailable(true).isSpicy(true).isVegetarian(false).preparationTimeMinutes(20).build();
 
         MenuItem m5 = MenuItem.builder()
                 .name("Cá Hồi Na Uy Nướng Bơ Tỏi").description("Phi lê cá hồi tươi ngon áp chảo sốt bơ tỏi thơm ngậy, ăn cùng măng tây nướng.")
-                .price(new BigDecimal("320000")).imageUrl("https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=600")
+                .price(new BigDecimal("320000")).imageUrl("/images/menu/ca-hoi-na-uy-nuong-bo-toi.jpg")
                 .category(monChinh).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(18).build();
 
         MenuItem m6 = MenuItem.builder()
                 .name("Tôm Sú Hoàng Bào Sốt Trứng Muối").description("Tôm sú lớn chiên giòn áo lớp sốt trứng muối béo ngậy, dậy mùi lá cari thơm nồng.")
-                .price(new BigDecimal("240000")).imageUrl("https://images.unsplash.com/photo-1559737558-2451399c42a2?w=600")
+                .price(new BigDecimal("240000")).imageUrl("/images/menu/tom-su-sot-trung-muoi.jpg")
                 .category(monChinh).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(15).build();
 
         MenuItem m7 = MenuItem.builder()
                 .name("Cơm Chiên Hải Sản Hoàng Kim").description("Cơm hạt ngọc dẻo thơm rang giòn tơi hạt, trộn mực tươi, tôm và rau củ quả.")
-                .price(new BigDecimal("120000")).imageUrl("https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=600")
+                .price(new BigDecimal("120000")).imageUrl("/images/menu/com-chien-hai-san.jpg")
                 .category(comMi).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(12).build();
 
         MenuItem m8 = MenuItem.builder()
                 .name("Mì Ý Bò Bằm Sốt Cà Bolognese").description("Sợi mì Spaghetti chuẩn Ý hòa quyện cùng thịt bò bằm hầm nhừ sốt cà chua và phô mai Parmesan.")
-                .price(new BigDecimal("135000")).imageUrl("https://images.unsplash.com/photo-1621996346565-e3d5d628169e?w=600")
+                .price(new BigDecimal("135000")).imageUrl("/images/menu/mi-y-bo-bam-bolognese.jpg")
                 .category(comMi).isAvailable(true).isSpicy(false).isVegetarian(false).preparationTimeMinutes(15).build();
 
         MenuItem m9 = MenuItem.builder()
                 .name("Lẩu Thái Tom Yum Hải Sản").description("Nồi lẩu chua cay kích thích vị giác với nước dùng cốt dừa, tôm sú, ngao hoa, mực và nấm tươi.")
-                .price(new BigDecimal("450000")).imageUrl("https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600")
+                .price(new BigDecimal("450000")).imageUrl("/images/menu/lau-thai-tom-yum-hai-san.jpg")
                 .category(lau).isAvailable(true).isSpicy(true).isVegetarian(false).preparationTimeMinutes(25).build();
 
         MenuItem m10 = MenuItem.builder()
                 .name("Chè Khúc Bạch Thanh Mát").description("Những viên khúc bạch sữa mềm béo, kèm long nhãn thơm ngọt và hạnh nhân giòn tan.")
-                .price(new BigDecimal("450000")).imageUrl("https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600")
+                .price(new BigDecimal("45000")).imageUrl("/images/menu/che-khuc-bach.jpg")
                 .category(trangMieng).isAvailable(true).isSpicy(false).isVegetarian(true).preparationTimeMinutes(5).build();
 
         MenuItem m11 = MenuItem.builder()
                 .name("Kem Dừa Xiêm Non").description("Kem dừa ngọt dịu đựng trong trái dừa xiêm, rắc thêm lạc rang bùi bùi và dừa nạo sấy.")
-                .price(new BigDecimal("60000")).imageUrl("https://images.unsplash.com/photo-1505394033641-40c6ad1178d7?w=600")
+                .price(new BigDecimal("60000")).imageUrl("/images/menu/kem-dua-xiem-non.jpg")
                 .category(trangMieng).isAvailable(true).isSpicy(false).isVegetarian(true).preparationTimeMinutes(5).build();
 
         MenuItem m12 = MenuItem.builder()
                 .name("Trà Đào Cam Sả Tươi").description("Hương thơm tinh tế từ sả tươi, cam vàng mọng nước kết hợp cùng đào giòn ngọt lịm mát lạnh.")
-                .price(new BigDecimal("45000")).imageUrl("https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=600")
+                .price(new BigDecimal("45000")).imageUrl("/images/menu/tra-dao-cam-sa.jpg")
                 .category(doUong).isAvailable(true).isSpicy(false).isVegetarian(true).preparationTimeMinutes(5).build();
 
         MenuItem m13 = MenuItem.builder()
                 .name("Nước Ép Dưa Hấu Bạc Hà").description("Dưa hấu tươi ép nguyên chất không thêm đường kết hợp lá bạc hà mát lạnh sảng khoái.")
-                .price(new BigDecimal("50000")).imageUrl("https://images.unsplash.com/photo-1525385133512-2f3bdd039054?w=600")
+                .price(new BigDecimal("50000")).imageUrl("/images/menu/nuoc-ep-dua-hau-bac-ha.jpg")
                 .category(doUong).isAvailable(true).isSpicy(false).isVegetarian(true).preparationTimeMinutes(5).build();
 
         menuItemRepository.saveAll(List.of(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13));

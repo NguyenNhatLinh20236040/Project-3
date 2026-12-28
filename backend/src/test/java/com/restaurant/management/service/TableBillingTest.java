@@ -1,0 +1,362 @@
+package com.restaurant.management.service;
+
+import com.restaurant.management.dto.*;
+import com.restaurant.management.entity.*;
+import com.restaurant.management.exception.BadRequestException;
+import com.restaurant.management.repository.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+class TableBillingTest {
+
+    @Autowired private OrderService orderService;
+    @Autowired private TableService tableService;
+    @Autowired private ReservationService reservationService;
+    @Autowired private OrderRepository orderRepository;
+    @Autowired private OrderItemRepository orderItemRepository;
+    @Autowired private OrderItemStatusHistoryRepository itemHistoryRepository;
+    @Autowired private PaymentRepository paymentRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    @Autowired private MenuItemRepository menuItemRepository;
+    @Autowired private RestaurantTableRepository tableRepository;
+
+    private RestaurantTable table;
+    private MenuItem dish;
+    private MenuItem drink;
+
+    @BeforeEach
+    void setUp() {
+        table = newTable();
+        dish = newMenuItem("Món thử", "100000");
+        drink = newMenuItem("Đồ uống thử", "50000");
+    }
+
+    @Test
+    @DisplayName("Khách gọi thêm thì món vào hóa đơn đang mở của bàn")
+    @Transactional
+    void secondRoundGoesToTheOpenBill() {
+        OrderDto first = orderService.createOrder(order(dish, 1));
+        OrderDto second = orderService.createOrder(order(drink, 1));
+
+        assertThat(second.getId()).isEqualTo(first.getId());
+        assertThat(second.getItems()).hasSize(2);
+        assertThat(second.getFinalAmount()).isEqualByComparingTo("150000");
+    }
+
+    @Test
+    @DisplayName("API công khai không trả hóa đơn hay ghi chú của khách khác cùng bàn")
+    @Transactional
+    void customerRoundDoesNotExposeTheTableBill() {
+        CreateOrderRequest first = order(dish, 1);
+        first.setNote("Khách: A (0901234567)");
+        orderService.createOrder(first);
+
+        OrderDto response = orderService.createCustomerOrder(order(drink, 1));
+
+        assertThat(response.getTableNumber()).isEqualTo(table.getTableNumber());
+        assertThat(response.getItems()).isEmpty();
+        assertThat(response.getNote()).isNull();
+        assertThat(response.getFinalAmount()).isNull();
+        assertThat(orderService.getActiveOrderByTableId(table.getId()).getFinalAmount()).isEqualByComparingTo("150000");
+    }
+
+    @Test
+    @DisplayName("Bàn chỉ về Trống khi không còn đơn nào chưa trả")
+    @Transactional
+    void tableStaysOccupiedWhileAnotherBillIsUnpaid() {
+        OrderDto first = orderService.createOrder(order(dish, 1));
+        Order leftover = orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID())
+                .table(table).createdAt(LocalDateTime.now().minusHours(1)).build());
+
+        orderService.checkout(first.getId(), pay());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+        assertThat(orderService.getActiveOrderByTableId(table.getId()).getId()).isEqualTo(leftover.getId());
+
+        orderService.updateOrderStatus(leftover.getId(), Order.OrderStatus.CANCELLED);
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Đơn đã hủy không thu tiền được")
+    @Transactional
+    void cancelledBillCannotBePaid() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.CANCELLED);
+
+        assertThatThrownBy(() -> orderService.checkout(bill.getId(), pay()))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đã bị hủy");
+    }
+
+    @Test
+    @DisplayName("Đổi trạng thái đơn không đi vòng qua thu tiền hay hủy món")
+    @Transactional
+    void orderStatusCannotBypassPaymentOrCancelRules() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+
+        assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.PAID))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("thu tiền");
+        orderService.updateOrderItemStatus(bill.getItems().get(0).getId(), OrderItem.ItemStatus.COOKING, "staff");
+        assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.CANCELLED))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đang nấu");
+        orderService.checkout(bill.getId(), pay());
+        for (Order.OrderStatus status : List.of(Order.OrderStatus.PENDING, Order.OrderStatus.CANCELLED)) {
+            assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), status))
+                    .isInstanceOf(BadRequestException.class).hasMessageContaining("đã thanh toán");
+        }
+    }
+
+    @Test
+    @DisplayName("API khách không nhận đơn rỗng, không lách bàn đặt trước, không gắn vào phiên ăn của bàn khác")
+    @Transactional
+    void customerOrderOnlyTouchesTheChosenTable() {
+        CreateOrderRequest empty = order(dish, 1);
+        empty.setItems(List.of());
+        assertThatThrownBy(() -> orderService.createCustomerOrder(empty))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("ít nhất một món");
+
+        Long otherSession = orderService.createOrder(order(dish, 1)).getDiningSessionId();
+        table = newTable();
+        CreateOrderRequest foreign = order(dish, 1);
+        foreign.setDiningSessionId(otherSession);
+        orderService.createCustomerOrder(foreign);
+        assertThat(orderService.getActiveOrderByTableId(table.getId()).getDiningSessionId()).isNotEqualTo(otherSession);
+
+        table = newTable();
+        table.setStatus(RestaurantTable.TableStatus.RESERVED);
+        tableRepository.save(table);
+        CreateOrderRequest takeaway = order(dish, 1);
+        takeaway.setOrderType(Order.OrderType.TAKEAWAY);
+        assertThatThrownBy(() -> orderService.createCustomerOrder(takeaway))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đặt trước");
+    }
+
+    @Test
+    @DisplayName("Không thu tiền khi hóa đơn đã khác số thu ngân đang thấy")
+    @Transactional
+    void paymentIsRejectedWhenTheBillChanged() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        orderService.createCustomerOrder(order(drink, 1));
+
+        CheckoutRequest request = pay();
+        request.setExpectedTotal(new BigDecimal("100000"));
+        assertThatThrownBy(() -> orderService.checkout(bill.getId(), request))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("vừa thay đổi");
+
+        request.setExpectedTotal(new BigDecimal("150000"));
+        request.setDiscountPercent(10);
+        assertThat(orderService.checkout(bill.getId(), request).getFinalAmount()).isEqualByComparingTo("135000");
+    }
+
+    @Test
+    @DisplayName("Món đã báo hết không gọi được, kể cả khi gọi thêm")
+    @Transactional
+    void soldOutDishIsRejected() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        drink.setIsAvailable(false);
+        menuItemRepository.save(drink);
+
+        assertThatThrownBy(() -> orderService.createOrder(order(drink, 1)))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hết hàng");
+        assertThatThrownBy(() -> orderService.addItemsToOrder(bill.getId(), order(drink, 1).getItems()))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hết hàng");
+    }
+
+    @Test
+    @DisplayName("Giảm rồi hủy hẳn món chờ nấu: tổng tiền giảm theo, lịch sử ghi người và lý do")
+    @Transactional
+    void waitingDishCanBeReducedThenCancelled() {
+        orderService.createOrder(order(dish, 1));
+        Long item = orderService.createOrder(order(drink, 3)).getItems().get(1).getId();
+
+        OrderDto reduced = orderService.cancelOrderItem(item, cancel(1, "Khách đổi ý"), "staff");
+        assertThat(reduced.getFinalAmount()).isEqualByComparingTo("200000");
+        assertThat(lastHistory(item).getToStatus()).isEqualTo("QUEUED");
+        assertThat(lastHistory(item).getReason()).isEqualTo("Giảm từ 3 còn 2: Khách đổi ý");
+
+        OrderDto cancelled = orderService.cancelOrderItem(item, cancel(2, "Hết nguyên liệu"), "admin");
+        assertThat(cancelled.getFinalAmount()).isEqualByComparingTo("100000");
+        assertThat(cancelled.getItems()).extracting(OrderItemDto::getId).doesNotContain(item);
+        assertThat(lastHistory(item).getToStatus()).isEqualTo("CANCELLED");
+        assertThat(lastHistory(item).getActor()).isEqualTo("admin");
+        assertThat(lastHistory(item).getReason()).isEqualTo("Hết nguyên liệu");
+    }
+
+    @Test
+    @DisplayName("Không hủy quá số đã gọi, không hủy món đang nấu, không hủy món của đơn đã trả")
+    @Transactional
+    void dishThatCannotBeCancelledIsRejected() {
+        OrderDto bill = orderService.createOrder(order(dish, 2));
+        Long item = bill.getItems().get(0).getId();
+        Long waiting = orderService.createOrder(order(drink, 1)).getItems().get(1).getId();
+
+        assertThatThrownBy(() -> orderService.cancelOrderItem(item, cancel(3, "Nhầm"), "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("chỉ còn 2 phần");
+        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.COOKING, "staff");
+        assertThatThrownBy(() -> orderService.cancelOrderItem(item, cancel(1, "Nhầm"), "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("chờ nấu");
+        Long gone = orderService.createOrder(order(drink, 1)).getItems().get(2).getId();
+        orderService.cancelOrderItem(gone, cancel(1, "Nhầm"), "staff");
+        assertThatThrownBy(() -> orderService.updateOrderItemStatus(gone, OrderItem.ItemStatus.COOKING, "staff"))
+                .isInstanceOf(BadRequestException.class);
+        orderService.checkout(bill.getId(), pay());
+        assertThatThrownBy(() -> orderService.cancelOrderItem(waiting, cancel(1, "Nhầm"), "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đã thanh toán");
+    }
+
+    @Test
+    @DisplayName("Hủy món cuối cùng thì hủy đơn và trả bàn về Trống")
+    @Transactional
+    void cancellingTheLastDishClosesTheBill() {
+        Long item = orderService.createOrder(order(dish, 1)).getItems().get(0).getId();
+
+        OrderDto closed = orderService.cancelOrderItem(item, cancel(1, "Mở nhầm bàn"), "staff");
+
+        assertThat(closed.getStatus()).isEqualTo(Order.OrderStatus.CANCELLED);
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Món đã hủy không tính vào món bán chạy")
+    @Transactional
+    void cancelledDishIsNotCountedAsSold() {
+        OrderDto bill = orderService.createOrder(order(dish, 500));
+        Long item = orderService.createOrder(order(drink, 900)).getItems().get(1).getId();
+        orderService.cancelOrderItem(item, cancel(900, "Nhầm số lượng"), "staff");
+        orderService.checkout(bill.getId(), pay());
+
+        assertThat(orderItemRepository.findTopSellingMenuItems(PageRequest.of(0, 5)))
+                .extracting(row -> row[0]).contains(dish.getId()).doesNotContain(drink.getId());
+    }
+
+    @Test
+    @DisplayName("Trạng thái món chỉ tiến từng bước")
+    @Transactional
+    void dishStatusOnlyMovesForwardOneStep() {
+        Long item = orderService.createOrder(order(dish, 1)).getItems().get(0).getId();
+
+        assertThatThrownBy(() -> orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.SERVED, "staff"))
+                .isInstanceOf(BadRequestException.class);
+        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.COOKING, "staff");
+        assertThatThrownBy(() -> orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.QUEUED, "staff"))
+                .isInstanceOf(BadRequestException.class);
+        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.SERVED, "staff");
+    }
+
+    @Test
+    @DisplayName("Bàn còn đơn chưa trả thì không ai đổi được trạng thái")
+    @Transactional
+    void tableWithUnpaidBillStaysOccupied() {
+        orderService.createOrder(order(dish, 1));
+
+        assertThatThrownBy(() -> tableService.updateTableStatus(table.getId(), RestaurantTable.TableStatus.AVAILABLE))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("chưa thanh toán");
+        assertThatThrownBy(() -> tableService.updateTable(table.getId(), TableDto.builder().tableNumber(table.getTableNumber())
+                .capacity(4).zone("Test").status(RestaurantTable.TableStatus.RESERVED).build()))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("chưa thanh toán");
+    }
+
+    @Test
+    @DisplayName("Đặt bàn, duyệt hay hủy lịch hẹn không làm đổi bàn đang có khách")
+    @Transactional
+    void reservationDoesNotTouchATableWithAnUnpaidBill() {
+        orderService.createOrder(order(dish, 1));
+        ReservationRequest request = new ReservationRequest();
+        request.setCustomerName("Khách mai");
+        request.setCustomerPhone("0900000000");
+        request.setGuestCount(2);
+        request.setReservationTime(LocalDateTime.now().plusDays(1));
+        request.setTableId(table.getId());
+
+        Long id = reservationService.createReservation(request).getId();
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+        reservationService.updateReservationStatus(id, Reservation.ReservationStatus.CONFIRMED, table.getId());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+        reservationService.updateReservationStatus(id, Reservation.ReservationStatus.CANCELLED, null);
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+    }
+
+    @Test
+    @DisplayName("Hai khách cùng bàn gửi đơn đầu cùng lúc vẫn chung một hóa đơn")
+    void twoGuestsOrderingAtOnceShareOneBill() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            table = newTable();
+            atTheSameTime(() -> orderService.createCustomerOrder(order(dish, 1)));
+            List<Order> bills = orderRepository.findByTableId(table.getId());
+            assertThat(bills).hasSize(1);
+            assertThat(bills.get(0).getFinalAmount()).isEqualByComparingTo("200000");
+        }
+    }
+
+    @Test
+    @DisplayName("Hai máy thu tiền một đơn cùng lúc chỉ ghi một giao dịch")
+    void twoDevicesPayingAtOnceRecordOnePayment() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            table = newTable();
+            Long bill = orderService.createOrder(order(dish, 1)).getId();
+            atTheSameTime(() -> orderService.checkout(bill, pay()));
+            assertThat(paymentRepository.findByOrderId(bill)).hasSize(1);
+        }
+    }
+
+    private RestaurantTable newTable() {
+        return tableRepository.save(RestaurantTable.builder().tableNumber("T-" + UUID.randomUUID().toString().substring(0, 12))
+                .capacity(4).zone("Test").status(RestaurantTable.TableStatus.AVAILABLE).build());
+    }
+
+    private MenuItem newMenuItem(String name, String price) {
+        return menuItemRepository.save(MenuItem.builder().name(name).price(new BigDecimal(price))
+                .category(categoryRepository.findAll().get(0)).isAvailable(true).build());
+    }
+
+    private CreateOrderRequest order(MenuItem item, int quantity) {
+        return CreateOrderRequest.builder().tableId(table.getId())
+                .items(List.of(AddOrderItemRequest.builder().menuItemId(item.getId()).quantity(quantity).build())).build();
+    }
+
+    private CheckoutRequest pay() {
+        return CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build();
+    }
+
+    private CancelOrderItemRequest cancel(int quantity, String reason) {
+        return CancelOrderItemRequest.builder().quantity(quantity).reason(reason).build();
+    }
+
+    private OrderItemStatusHistory lastHistory(Long itemId) {
+        List<OrderItemStatusHistory> all = itemHistoryRepository.findByOrderItemIdOrderByOccurredAtAsc(itemId);
+        return all.get(all.size() - 1);
+    }
+
+    private RestaurantTable.TableStatus tableStatus() {
+        return tableRepository.findById(table.getId()).orElseThrow().getStatus();
+    }
+
+    /** Chạy một việc trên hai luồng xuất phát cùng lúc; luồng bị từ chối là bình thường. */
+    private void atTheSameTime(Callable<?> action) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<Object> task = () -> { start.await(); return action.call(); };
+        for (Future<Object> result : List.of(pool.submit(task), pool.submit(task))) {
+            try {
+                result.get(20, TimeUnit.SECONDS);
+            } catch (ExecutionException rejected) {
+                assertThat(rejected.getCause()).isInstanceOf(BadRequestException.class);
+            }
+        }
+        pool.shutdown();
+    }
+}

@@ -2,9 +2,13 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
-import Navbar from './components/Navbar';
-import Footer from './components/Footer';
-import CartDrawer from './components/CartDrawer';
+import { ToastProvider } from './context/ToastContext';
+
+// Layouts & Auth Guard
+import CustomerLayout from './layouts/CustomerLayout';
+import WorkspaceLayout from './layouts/WorkspaceLayout';
+import ProtectedRoute from './components/auth/ProtectedRoute';
+import LoginPage from './pages/auth/LoginPage';
 
 // Customer Pages
 import CustomerHome from './pages/customer/CustomerHome';
@@ -12,15 +16,15 @@ import MenuPage from './pages/customer/MenuPage';
 import ReservationPage from './pages/customer/ReservationPage';
 import OrderTrackingPage from './pages/customer/OrderTrackingPage';
 
-// POS Pages
+// POS & Shared Operations Pages
 import TableMapPage from './pages/pos/TableMapPage';
 import OrderPosPage from './pages/pos/OrderPosPage';
+import ReservationManagement from './pages/admin/ReservationManagement';
 
-// Admin Pages
+// Admin-only Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
 import MenuManagement from './pages/admin/MenuManagement';
 import TableManagement from './pages/admin/TableManagement';
-import ReservationManagement from './pages/admin/ReservationManagement';
 import OrderHistory from './pages/admin/OrderHistory';
 
 export default function App() {
@@ -28,37 +32,47 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <CartProvider>
-          <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-amber-500 selection:text-white">
-            <Navbar />
-            
-            <main className="flex-1">
-              <Routes>
-                {/* Customer Routes */}
-                <Route path="/" element={<CustomerHome />} />
-                <Route path="/menu" element={<MenuPage />} />
-                <Route path="/reservation" element={<ReservationPage />} />
-                <Route path="/tracking" element={<OrderTrackingPage />} />
+          <ToastProvider>
+            <Routes>
+            {/* 1. Public Customer Portal */}
+            <Route element={<CustomerLayout />}>
+              <Route path="/" element={<CustomerHome />} />
+              <Route path="/menu" element={<MenuPage />} />
+              <Route path="/reservation" element={<ReservationPage />} />
+              <Route path="/tracking" element={<OrderTrackingPage />} />
+            </Route>
 
-                {/* Staff / POS Routes */}
-                <Route path="/pos/tables" element={<TableMapPage />} />
-                <Route path="/pos/order" element={<OrderPosPage />} />
+            {/* 2. Internal Login Page */}
+            <Route path="/login" element={<LoginPage />} />
 
-                {/* Admin Routes */}
+            {/* 3. Internal Workspace (POS for Staff + Admin, Management for Admin) */}
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={['ROLE_STAFF', 'ROLE_ADMIN']}>
+                  <WorkspaceLayout />
+                </ProtectedRoute>
+              }
+            >
+              {/* Staff + Admin POS & Reservations */}
+              <Route path="/pos/tables" element={<TableMapPage />} />
+              <Route path="/pos/order" element={<OrderPosPage />} />
+              <Route path="/pos/reservations" element={<ReservationManagement />} />
+              <Route path="/admin/reservations" element={<Navigate to="/pos/reservations" replace />} />
+
+              {/* Admin-only Back-office */}
+              <Route element={<ProtectedRoute allowedRoles={['ROLE_ADMIN']} />}>
                 <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 <Route path="/admin/menu" element={<MenuManagement />} />
                 <Route path="/admin/tables" element={<TableManagement />} />
-                <Route path="/admin/reservations" element={<ReservationManagement />} />
                 <Route path="/admin/orders" element={<OrderHistory />} />
+              </Route>
+            </Route>
 
-                {/* Catch all */}
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </main>
-
-            <CartDrawer />
-            <Footer />
-          </div>
-        </CartProvider>
+            {/* Catch all */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ToastProvider>
+      </CartProvider>
       </AuthProvider>
     </BrowserRouter>
   );

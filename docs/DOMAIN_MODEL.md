@@ -63,5 +63,8 @@ erDiagram
 - `OrderItem.price` và `OrderItem.unit_price` là giá snapshot tại thời điểm đặt, không bị ảnh hưởng khi thực đơn đổi giá.
 - `quantity` phải là số nguyên dương (> 0).
 - Order đã chuyển sang `PAID` hoặc `CANCELLED` bị từ chối thêm món mới.
+- Mỗi bàn có một Order đang mở; gọi thêm thì món vào Order đó. Mọi thay đổi trên hóa đơn đều khóa dòng bàn trước, nên hai máy thao tác cùng lúc không tạo ra hai hóa đơn hay hai lần thanh toán.
+- Món hết hàng (`is_available = false`) không gọi được.
+- Nhân viên và admin hủy hoặc giảm số phần của món `QUEUED`, bắt buộc ghi lý do. Dòng `order_items` không bị xóa mà chuyển sang `CANCELLED` và không tính vào tổng tiền.
 - Checkout thanh toán thành công sẽ tự động tạo `Payment`, `PaymentTransaction`, ghi nhận `OrderStatusHistory`, đóng `DiningSession` và giải phóng toàn bộ `TableAssignment` của bàn tương ứng.
 - Không sử dụng Redis/Kafka làm nguồn dữ liệu chính; relational database là nguồn sự thật duy nhất (Single Source of Truth).
