@@ -5,6 +5,7 @@ import com.restaurant.management.dto.ReservationRequest;
 import com.restaurant.management.entity.Reservation;
 import com.restaurant.management.entity.RestaurantTable;
 import com.restaurant.management.exception.ResourceNotFoundException;
+import com.restaurant.management.repository.OrderRepository;
 import com.restaurant.management.repository.ReservationRepository;
 import com.restaurant.management.repository.RestaurantTableRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final RestaurantTableRepository tableRepository;
+    private final OrderRepository orderRepository;
 
     public List<ReservationDto> getAllReservations(Reservation.ReservationStatus status) {
         List<Reservation> reservations = (status != null)
@@ -46,10 +48,9 @@ public class ReservationService {
     public ReservationDto createReservation(ReservationRequest request) {
         RestaurantTable table = null;
         if (request.getTableId() != null) {
-            table = tableRepository.findById(request.getTableId()).orElse(null);
+            table = tableRepository.findByIdForUpdate(request.getTableId()).orElse(null);
             if (table != null) {
-                table.setStatus(RestaurantTable.TableStatus.RESERVED);
-                tableRepository.save(table);
+                changeTableStatus(table, RestaurantTable.TableStatus.RESERVED);
             }
         }
 
@@ -76,24 +77,30 @@ public class ReservationService {
         reservation.setStatus(status);
 
         if (tableId != null) {
-            RestaurantTable table = tableRepository.findById(tableId)
+            RestaurantTable table = tableRepository.findByIdForUpdate(tableId)
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn với ID: " + tableId));
             reservation.setTable(table);
             if (status == Reservation.ReservationStatus.CONFIRMED) {
-                table.setStatus(RestaurantTable.TableStatus.RESERVED);
+                changeTableStatus(table, RestaurantTable.TableStatus.RESERVED);
             } else if (status == Reservation.ReservationStatus.COMPLETED) {
-                table.setStatus(RestaurantTable.TableStatus.OCCUPIED);
+                changeTableStatus(table, RestaurantTable.TableStatus.OCCUPIED);
             } else if (status == Reservation.ReservationStatus.CANCELLED) {
-                table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
+                changeTableStatus(table, RestaurantTable.TableStatus.AVAILABLE);
             }
-            tableRepository.save(table);
         } else if (reservation.getTable() != null && status == Reservation.ReservationStatus.CANCELLED) {
-            RestaurantTable table = reservation.getTable();
-            table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
-            tableRepository.save(table);
+            tableRepository.findByIdForUpdate(reservation.getTable().getId())
+                    .ifPresent(table -> changeTableStatus(table, RestaurantTable.TableStatus.AVAILABLE));
         }
 
         return toDto(reservationRepository.save(reservation));
+    }
+
+    /** A table with an unpaid bill stays OCCUPIED, whatever happens to its reservations. */
+    private void changeTableStatus(RestaurantTable table, RestaurantTable.TableStatus status) {
+        if (orderRepository.findOpenByTableId(table.getId()).isEmpty()) {
+            table.setStatus(status);
+            tableRepository.save(table);
+        }
     }
 
     private ReservationDto toDto(Reservation reservation) {

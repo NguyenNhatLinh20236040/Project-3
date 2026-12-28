@@ -29,8 +29,9 @@ cd backend
 ./gradlew bootRun
 ```
 * Backend khởi động tại: `http://localhost:8080`
-* H2 Database Console: `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:restaurantdb`, user: `sa`, password để trống)
+* H2 Database Console: `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:restaurantdb`, user: `sa`, password để trống). Chỉ mở được trên chính máy đang chạy backend.
 * Swagger / OpenAPI 3 tài liệu API: `http://localhost:8080/swagger-ui.html`
+* Khóa ký JWT: mỗi lần chạy backend tự sinh khóa mới, nên khởi động lại thì mọi người phải đăng nhập lại. Muốn giữ phiên đăng nhập, đặt biến môi trường `APP_JWT_SECRET` (từ 32 ký tự) trước khi chạy.
 * Cơ sở dữ liệu: Tự động quản lý qua Flyway migrations (V1 - V5) với JPA validate. Chi tiết xem tại [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md).
 
 ### Cách 2: Chạy Frontend (React + Vite)
@@ -45,7 +46,7 @@ npm run dev
 
 ## 🔑 3. Tài Khoản Demo Thử Nghiệm
 
-Hệ thống đã tích hợp sẵn nút bấm **Đăng nhập nhanh 1-Click** ngay trên popup đăng nhập, hoặc bạn có thể nhập:
+Hệ thống đã tích hợp sẵn nút bấm **Đăng nhập nhanh 1-Click** ngay trên trang đăng nhập, hoặc bạn có thể nhập:
 
 | Vai trò | Tên đăng nhập | Mật khẩu | Quyền hạn |
 | :--- | :--- | :--- | :--- |
@@ -76,7 +77,7 @@ Project3/
 ├── frontend/                      # ReactJS + Vite + Tailwind CSS
 │   ├── src/
 │   │   ├── api/                   # Axios API clients
-│   │   ├── components/            # Navbar, Footer, LoginModal, CartDrawer, VietQrModal
+│   │   ├── components/            # Navbar, Footer, CartDrawer, CancelItemModal, VietQrModal
 │   │   ├── context/               # AuthContext, CartContext
 │   │   ├── pages/
 │   │   │   ├── customer/          # CustomerHome, MenuPage, ReservationPage, OrderTrackingPage

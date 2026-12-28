@@ -28,7 +28,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "Đăng ký tài khoản", description = "Đăng ký tài khoản khách hàng hoặc nhân viên")
+    @Operation(summary = "Tạo tài khoản", description = "Chỉ admin tạo được tài khoản mới")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.ok(authService.register(request));
     }

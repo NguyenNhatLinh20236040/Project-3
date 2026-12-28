@@ -1,7 +1,6 @@
 package com.restaurant.management.service;
 
 import com.restaurant.management.dto.TableDto;
-import com.restaurant.management.entity.Order;
 import com.restaurant.management.entity.RestaurantTable;
 import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.exception.ResourceNotFoundException;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,13 +53,13 @@ public class TableService {
 
     @Transactional
     public TableDto updateTable(Long id, TableDto dto) {
-        RestaurantTable table = tableRepository.findById(id)
+        RestaurantTable table = tableRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn với ID: " + id));
 
         table.setTableNumber(dto.getTableNumber());
         table.setCapacity(dto.getCapacity());
         table.setZone(dto.getZone());
-        if (dto.getStatus() != null) table.setStatus(dto.getStatus());
+        if (dto.getStatus() != null) changeStatus(table, dto.getStatus());
         table.setNotes(dto.getNotes());
 
         return toDto(tableRepository.save(table));
@@ -69,9 +67,9 @@ public class TableService {
 
     @Transactional
     public TableDto updateTableStatus(Long id, RestaurantTable.TableStatus status) {
-        RestaurantTable table = tableRepository.findById(id)
+        RestaurantTable table = tableRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn với ID: " + id));
-        table.setStatus(status);
+        changeStatus(table, status);
         return toDto(tableRepository.save(table));
     }
 
@@ -81,6 +79,13 @@ public class TableService {
             throw new ResourceNotFoundException("Không tìm thấy bàn với ID: " + id);
         }
         tableRepository.deleteById(id);
+    }
+
+    private void changeStatus(RestaurantTable table, RestaurantTable.TableStatus status) {
+        if (status != RestaurantTable.TableStatus.OCCUPIED && orderRepository.findOpenByTableId(table.getId()).isPresent()) {
+            throw new BadRequestException(table.getTableNumber() + " còn đơn chưa thanh toán, không thể đổi trạng thái");
+        }
+        table.setStatus(status);
     }
 
     private TableDto toDto(RestaurantTable table) {
@@ -94,13 +99,10 @@ public class TableService {
                 .build();
 
         // Check if there is an active order for this table
-        Optional<Order> activeOrder = orderRepository.findFirstByTableIdAndStatusNotOrderByCreatedAtDesc(
-                table.getId(), Order.OrderStatus.PAID
-        );
-        if (activeOrder.isPresent() && activeOrder.get().getStatus() != Order.OrderStatus.CANCELLED) {
-            dto.setCurrentOrderId(activeOrder.get().getId());
-            dto.setCurrentOrderNumber(activeOrder.get().getOrderNumber());
-        }
+        orderRepository.findOpenByTableId(table.getId()).ifPresent(order -> {
+            dto.setCurrentOrderId(order.getId());
+            dto.setCurrentOrderNumber(order.getOrderNumber());
+        });
 
         return dto;
     }

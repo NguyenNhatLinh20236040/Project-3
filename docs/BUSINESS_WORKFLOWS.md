@@ -86,12 +86,21 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 
 ## 6. Gọi thêm/hủy món
 
-- Món chưa gửi bếp: có thể sửa hoặc xóa theo quyền.
-- Món đã gửi bếp nhưng chưa bắt đầu: cần ghi nhận yêu cầu hủy và lý do.
+### Đang áp dụng
+
+- Mỗi bàn có một hóa đơn đang mở. Khách hoặc nhân viên gọi thêm thì món vào thẳng hóa đơn đó.
+- Món chưa gửi bếp: nhân viên sửa số lượng, ghi chú hoặc bỏ món ngay trên POS.
+- Món "Chờ nấu": nhân viên và admin hủy hẳn hoặc giảm số phần, bắt buộc ghi lý do. Lịch sử lưu người hủy, thời điểm và lý do.
+- Món "Đang nấu" hoặc "Đã ra món": không hủy được.
+- Hủy hết món thì đơn bị hủy và bàn về Trống.
+- Còn món chưa gửi bếp thì POS khóa thu tiền. Hóa đơn thay đổi đúng lúc thu tiền thì hệ thống từ chối và tải lại số mới.
+
+### Chưa làm
+
 - Món đang chế biến: việc hủy cần nhân viên bếp/manager xác nhận.
 - Món đã phục vụ: không xóa lịch sử; xử lý bằng điều chỉnh/complaint/refund nếu nghiệp vụ yêu cầu.
 
-**To validate:** ai có quyền hủy, có tính phí món đã bắt đầu chế biến hay không.
+**To validate:** có tính phí món đã bắt đầu chế biến hay không.
 
 ## 7. Thanh toán và đóng bàn
 

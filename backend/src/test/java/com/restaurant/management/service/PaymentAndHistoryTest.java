@@ -154,7 +154,7 @@ public class PaymentAndHistoryTest {
         assertThat(orderHistory.getToStatus()).isEqualTo("PREPARING");
 
         // Update item status: QUEUED -> COOKING
-        orderService.updateOrderItemStatus(orderItemId, OrderItem.ItemStatus.COOKING);
+        orderService.updateOrderItemStatus(orderItemId, OrderItem.ItemStatus.COOKING, "Bếp");
 
         List<OrderItemStatusHistory> itemHistories = orderItemStatusHistoryRepository.findByOrderItemIdOrderByOccurredAtAsc(orderItemId);
         assertThat(itemHistories).isNotEmpty();

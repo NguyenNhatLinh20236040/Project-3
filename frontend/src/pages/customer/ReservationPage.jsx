@@ -53,6 +53,14 @@ export default function ReservationPage() {
 
     try {
       const reservationDateTime = `${formData.reservationDate}T${formData.reservationTime}:00`;
+      const selectedDateTime = new Date(reservationDateTime);
+      const minBookingTime = new Date(Date.now() + 15 * 60 * 1000); // 15 mins buffer
+
+      if (selectedDateTime < minBookingTime) {
+        setError('Thời gian đặt bàn phải sau thời điểm hiện tại ít nhất 15-30 phút để nhà hàng kịp chuẩn bị chu đáo.');
+        setLoading(false);
+        return;
+      }
       
       const payload = {
         customerName: formData.customerName,
@@ -151,7 +159,7 @@ export default function ReservationPage() {
             <div className="flex items-center gap-2 text-amber-200 text-xs font-semibold uppercase tracking-wider mb-2">
               <Sparkles className="w-4 h-4" /> Dịch Vụ Tiếp Đón Chu Đáo
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">Đặt Bàn Trực Tuyến</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold">Đặt Bàn Trực Tuyến</h1>
             <p className="text-xs sm:text-sm text-amber-100 mt-1 max-w-xl">
               Vui lòng điền thông tin bên dưới để nhà hàng giữ chỗ và chuẩn bị đón tiếp quý khách chu đáo nhất.
             </p>
@@ -230,6 +238,7 @@ export default function ReservationPage() {
                   <input
                     type="date"
                     required
+                    min={new Date().toISOString().split('T')[0]}
                     name="reservationDate"
                     value={formData.reservationDate}
                     onChange={handleChange}
@@ -300,8 +309,8 @@ export default function ReservationPage() {
                   >
                     <option value="">-- Để nhà hàng tự sắp xếp bàn phù hợp --</option>
                     {tables.map((t) => (
-                      <option key={t.id} value={t.id} disabled={t.status === 'OCCUPIED'}>
-                        {t.tableNumber} ({t.capacity} chỗ) - Trạng thái: {t.status === 'AVAILABLE' ? 'Trống' : t.status === 'RESERVED' ? 'Đã đặt' : 'Đang phục vụ'}
+                      <option key={t.id} value={t.id}>
+                        {t.tableNumber} ({t.capacity} chỗ - {t.zone})
                       </option>
                     ))}
                   </select>

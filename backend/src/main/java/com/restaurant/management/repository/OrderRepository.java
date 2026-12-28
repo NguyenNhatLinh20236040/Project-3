@@ -14,7 +14,17 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOrderNumber(String orderNumber);
-    Optional<Order> findFirstByTableIdAndStatusNotOrderByCreatedAtDesc(Long tableId, Order.OrderStatus status);
+    Optional<Order> findFirstByTableIdAndStatusNotInOrderByCreatedAtDesc(Long tableId, List<Order.OrderStatus> statuses);
+
+    /** The bill a table still has to pay, if any. */
+    default Optional<Order> findOpenByTableId(Long tableId) {
+        return findFirstByTableIdAndStatusNotInOrderByCreatedAtDesc(
+                tableId, List.of(Order.OrderStatus.PAID, Order.OrderStatus.CANCELLED));
+    }
+
+    @Query("SELECT o.table.id FROM Order o WHERE o.id = :orderId")
+    Optional<Long> findTableIdByOrderId(@Param("orderId") Long orderId);
+
     List<Order> findByStatus(Order.OrderStatus status);
     List<Order> findByTableId(Long tableId);
     List<Order> findAllByOrderByCreatedAtDesc();

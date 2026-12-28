@@ -1,25 +1,19 @@
 import React from 'react';
-import { UtensilsCrossed, Phone, Mail, MapPin, Clock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Phone, Mail, MapPin, Clock, Lock } from 'lucide-react';
+import BrandLogo from './common/BrandLogo';
 
 export default function Footer() {
   return (
     <footer className="bg-slate-900 text-slate-400 text-sm mt-auto border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Brand */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-white">
-                <UtensilsCrossed className="w-4 h-4" />
-              </div>
-              <span className="text-lg font-bold text-white tracking-tight">Golden Spoon</span>
-            </div>
+            <BrandLogo to="/" size="md" showText={true} theme="dark" />
             <p className="text-xs text-slate-400 leading-relaxed">
               Hệ thống nhà hàng ẩm thực Việt Nam kết hợp phong cách hiện đại. Mang đến trải nghiệm ẩm thực tinh hoa và tiện ích đặt bàn, gọi món trực tuyến.
             </p>
-            <div className="text-xs text-amber-500 font-semibold">
-              🎓 Đồ án tốt nghiệp / Project 3 (IT3940) - HUST
-            </div>
           </div>
 
           {/* Quick info */}
@@ -50,24 +44,17 @@ export default function Footer() {
               <p className="text-amber-400 text-[11px] mt-2">Phục vụ xuyên lễ tết</p>
             </div>
           </div>
-
-          {/* Tech stack */}
-          <div className="space-y-3">
-            <h4 className="text-white font-semibold text-xs uppercase tracking-wider">Công Nghệ Sử Dụng</h4>
-            <div className="flex flex-wrap gap-1.5">
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">Java Spring Boot 3</span>
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">ReactJS 19 + Vite</span>
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">Tailwind CSS</span>
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">Spring Security + JWT</span>
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">H2 & MySQL Database</span>
-              <span className="px-2 py-1 bg-slate-800 text-slate-300 rounded text-[11px]">OpenAPI / Swagger</span>
-            </div>
-          </div>
         </div>
 
         <div className="mt-8 pt-6 border-t border-slate-800 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 Golden Spoon Restaurant System. Project III - HUST.</p>
-          <p className="text-slate-400">Thiết kế chuẩn phân hệ Khách hàng - Phục vụ/POS - Quản trị viên.</p>
+          <p>© 2026 Golden Spoon Restaurant System.</p>
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 text-slate-400 hover:text-amber-400 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-hidden rounded-md px-2 py-1 transition-colors"
+          >
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Cổng nhân viên & Quản lý</span>
+          </Link>
         </div>
       </div>
     </footer>
