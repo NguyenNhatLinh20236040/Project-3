@@ -2,6 +2,7 @@ package com.restaurant.management.dto;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -20,5 +21,6 @@ public class AddOrderItemRequest {
     @Builder.Default
     private Integer quantity = 1;
 
+    @Size(max = 255, message = "Ghi chú món tối đa 255 ký tự")
     private String note;
 }

@@ -9,6 +9,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -23,4 +25,7 @@ public class CheckoutRequest {
     private Integer discountPercent = 0;
 
     private String note;
+
+    /** Total before discount shown to the cashier; payment is refused if the bill has changed since. */
+    private BigDecimal expectedTotal;
 }

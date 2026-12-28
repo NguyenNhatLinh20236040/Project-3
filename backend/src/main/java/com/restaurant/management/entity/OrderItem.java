@@ -73,6 +73,9 @@ public class OrderItem {
     }
 
     public BigDecimal getSubtotal() {
+        if (status == ItemStatus.CANCELLED) {
+            return BigDecimal.ZERO;
+        }
         BigDecimal effectivePrice = getUnitPrice();
         if (effectivePrice == null || quantity == null) {
             return BigDecimal.ZERO;
@@ -83,6 +86,7 @@ public class OrderItem {
     public enum ItemStatus {
         QUEUED,
         COOKING,
-        SERVED
+        SERVED,
+        CANCELLED
     }
 }
