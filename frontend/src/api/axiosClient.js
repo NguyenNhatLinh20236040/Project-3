@@ -21,8 +21,15 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    const status = error.response?.status;
+    const reqUrl = error.config?.url || '';
+    if (status === 401 && !reqUrl.includes('/auth/login')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.dispatchEvent(new Event('auth:unauthorized'));
+    }
     const message = error.response?.data?.message || error.message || 'Đã có lỗi xảy ra';
-    return Promise.reject(new Error(message));
+    return Promise.reject(Object.assign(new Error(message), { status }));
   }
 );
 

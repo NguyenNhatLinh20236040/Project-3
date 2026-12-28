@@ -16,6 +16,7 @@ import {
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeBarIndex, setActiveBarIndex] = useState(null);
 
   useEffect(() => {
     loadStats();
@@ -110,7 +111,7 @@ export default function AdminDashboard() {
                 <h3 className="text-xl font-extrabold text-amber-600 mt-1">
                   {stats.pendingReservationsCount || 0} lượt
                 </h3>
-                <Link to="/admin/reservations" className="text-[10px] text-amber-600 hover:underline font-semibold mt-0.5 inline-block">
+                <Link to="/pos/reservations" className="text-[10px] text-amber-600 hover:underline font-semibold mt-0.5 inline-block">
                   Duyệt ngay →
                 </Link>
               </div>
@@ -154,11 +155,25 @@ export default function AdminDashboard() {
                 {stats.recentRevenue?.map((item, idx) => {
                   const rev = Number(item.revenue) || 0;
                   const heightPercent = maxRevenue > 0 ? Math.max((rev / maxRevenue) * 100, 8) : 8;
+                  const isSelected = activeBarIndex === idx;
 
                   return (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
-                      {/* Tooltip on hover */}
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] py-1 px-2 rounded-md shadow-md text-center pointer-events-none whitespace-nowrap">
+                    <div
+                      key={idx}
+                      role="graphics-symbol"
+                      tabIndex={0}
+                      aria-label={`${item.date}: ${rev.toLocaleString('vi-VN')} đồng, ${item.orderCount} đơn`}
+                      onClick={() => setActiveBarIndex(isSelected ? null : idx)}
+                      onFocus={() => setActiveBarIndex(idx)}
+                      onBlur={() => setActiveBarIndex(null)}
+                      className="flex-1 flex flex-col items-center gap-2 group h-full justify-end cursor-pointer focus:outline-hidden"
+                    >
+                      {/* Tooltip on hover or touch / keyboard focus */}
+                      <div
+                        className={`transition-opacity bg-slate-900 text-white text-[10px] py-1 px-2 rounded-md shadow-md text-center pointer-events-none whitespace-nowrap ${
+                          isSelected ? 'opacity-100 ring-2 ring-purple-400' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
                         <p className="font-bold">{rev.toLocaleString('vi-VN')} đ</p>
                         <p className="text-[9px] text-slate-400">{item.orderCount} đơn</p>
                       </div>
@@ -166,11 +181,17 @@ export default function AdminDashboard() {
                       {/* Bar */}
                       <div
                         style={{ height: `${heightPercent}%` }}
-                        className="w-full max-w-[42px] bg-gradient-to-t from-purple-600 to-indigo-500 rounded-t-xl group-hover:from-purple-500 group-hover:to-indigo-400 transition-all shadow-xs"
+                        className={`w-full max-w-[42px] bg-gradient-to-t rounded-t-xl transition-all shadow-xs ${
+                          isSelected
+                            ? 'from-purple-500 to-indigo-400 ring-2 ring-purple-500 ring-offset-2'
+                            : 'from-purple-600 to-indigo-500 group-hover:from-purple-500 group-hover:to-indigo-400'
+                        }`}
                       />
 
                       {/* Label */}
-                      <span className="text-[11px] font-semibold text-slate-600">{item.date}</span>
+                      <span className={`text-[11px] font-semibold transition-colors ${isSelected ? 'text-purple-700 font-bold' : 'text-slate-600'}`}>
+                        {item.date}
+                      </span>
                     </div>
                   );
                 })}
