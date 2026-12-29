@@ -72,7 +72,7 @@ public class OrderService {
             throw new BadRequestException("Bàn này đã được khách đặt trước, vui lòng chọn bàn trống khác");
         }
         request.setDiningSessionId(null); // a guest must not attach an order to another table's session
-        OrderDto order = createOrder(request);
+        OrderDto order = createOrder(request, "Đặt món trực tuyến");
         // Public endpoint: never return the table's whole bill or another guest's name and phone.
         return OrderDto.builder()
                 .orderNumber(order.getOrderNumber())
@@ -82,7 +82,7 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderDto createOrder(CreateOrderRequest request) {
+    public OrderDto createOrder(CreateOrderRequest request, String actor) {
         DiningSession diningSession = null;
         RestaurantTable table = null;
 
@@ -97,7 +97,7 @@ public class OrderService {
                 if (openBill.getNote() == null || openBill.getNote().isBlank()) {
                     openBill.setNote(request.getNote());
                 }
-                return addItemsToOrder(openBill.getId(), request.getItems());
+                return addItemsToOrder(openBill.getId(), request.getItems(), actor);
             }
         }
 
@@ -122,7 +122,7 @@ public class OrderService {
                             .sessionCode(sessionCode)
                             .guestCount(table.getCapacity())
                             .status(DiningSessionStatus.OPEN)
-                            .openedBy(request.getServerName() != null ? request.getServerName() : "Nhân viên")
+                            .openedBy(actor)
                             .startedAt(LocalDateTime.now())
                             .build());
 
@@ -130,7 +130,7 @@ public class OrderService {
                             .diningSession(diningSession)
                             .table(table)
                             .assignedAt(LocalDateTime.now())
-                            .assignedBy(request.getServerName() != null ? request.getServerName() : "Nhân viên")
+                            .assignedBy(actor)
                             .build();
 
                     tableAssignmentRepository.save(assignment);
@@ -148,7 +148,7 @@ public class OrderService {
                 .orderType(request.getOrderType() != null ? request.getOrderType() : Order.OrderType.DINE_IN)
                 .status(Order.OrderStatus.PENDING)
                 .note(request.getNote())
-                .serverName(request.getServerName() != null ? request.getServerName() : "Nhân viên")
+                .serverName(actor)
                 .createdAt(LocalDateTime.now())
                 .build();
 
@@ -166,7 +166,7 @@ public class OrderService {
                 .order(saved)
                 .fromStatus(null)
                 .toStatus(saved.getStatus().name())
-                .actor(saved.getServerName())
+                .actor(actor)
                 .occurredAt(LocalDateTime.now())
                 .reason("Khởi tạo đơn hàng")
                 .build());
@@ -176,7 +176,7 @@ public class OrderService {
                     .orderItem(item)
                     .fromStatus(null)
                     .toStatus(item.getStatus().name())
-                    .actor(saved.getServerName())
+                    .actor(actor)
                     .occurredAt(LocalDateTime.now())
                     .reason("Thêm món vào đơn")
                     .build());
@@ -186,7 +186,7 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderDto addItemsToOrder(Long orderId, List<AddOrderItemRequest> itemRequests) {
+    public OrderDto addItemsToOrder(Long orderId, List<AddOrderItemRequest> itemRequests, String actor) {
         Order order = lockOrder(orderId);
 
         if (order.getStatus() == Order.OrderStatus.PAID || order.getStatus() == Order.OrderStatus.CANCELLED) {
@@ -201,7 +201,7 @@ public class OrderService {
         }
 
         order.recalculateTotals();
-        updateProgress(order, order.getServerName());
+        updateProgress(order, actor);
         Order saved = orderRepository.save(order);
 
         for (OrderItem item : newItems) {
@@ -209,7 +209,7 @@ public class OrderService {
                     .orderItem(item)
                     .fromStatus(null)
                     .toStatus(item.getStatus().name())
-                    .actor(order.getServerName())
+                    .actor(actor)
                     .occurredAt(LocalDateTime.now())
                     .reason("Thêm món bổ sung")
                     .build());
@@ -219,7 +219,7 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderDto updateOrderStatus(Long orderId, Order.OrderStatus status) {
+    public OrderDto updateOrderStatus(Long orderId, Order.OrderStatus status, String actor) {
         Order order = lockOrder(orderId);
 
         Order.OrderStatus previousStatus = order.getStatus();
@@ -239,13 +239,13 @@ public class OrderService {
                 .order(order)
                 .fromStatus(previousStatus != null ? previousStatus.name() : null)
                 .toStatus(status.name())
-                .actor(order.getServerName())
+                .actor(actor)
                 .occurredAt(LocalDateTime.now())
                 .reason("Cập nhật trạng thái đơn hàng")
                 .build());
 
         if (status == Order.OrderStatus.CANCELLED) {
-            releaseTable(order, DiningSessionStatus.CANCELLED, "Hủy đơn hàng " + order.getOrderNumber());
+            releaseTable(order, DiningSessionStatus.CANCELLED, "Hủy đơn hàng " + order.getOrderNumber(), actor);
         }
 
         return toDto(orderRepository.save(order));
@@ -301,14 +301,14 @@ public class OrderService {
 
         order.recalculateTotals();
         if (order.getItems().stream().allMatch(i -> i.getStatus() == OrderItem.ItemStatus.CANCELLED)) {
-            return updateOrderStatus(order.getId(), Order.OrderStatus.CANCELLED);
+            return updateOrderStatus(order.getId(), Order.OrderStatus.CANCELLED, actor);
         }
         updateProgress(order, actor);
         return toDto(orderRepository.save(order));
     }
 
     @Transactional
-    public OrderDto checkout(Long orderId, CheckoutRequest request) {
+    public OrderDto checkout(Long orderId, CheckoutRequest request, String actor) {
         Order order = lockOrder(orderId);
 
         if (order.getStatus() == Order.OrderStatus.PAID) {
@@ -345,7 +345,7 @@ public class OrderService {
                 .method(request.getPaymentMethod().name())
                 .createdAt(LocalDateTime.now())
                 .completedAt(LocalDateTime.now())
-                .createdBy(order.getServerName())
+                .createdBy(actor)
                 .note(request.getNote())
                 .build());
 
@@ -365,12 +365,12 @@ public class OrderService {
                 .order(order)
                 .fromStatus(previousStatus != null ? previousStatus.name() : null)
                 .toStatus(Order.OrderStatus.PAID.name())
-                .actor(order.getServerName())
+                .actor(actor)
                 .occurredAt(LocalDateTime.now())
                 .reason("Thanh toán thành công qua " + request.getPaymentMethod())
                 .build());
 
-        releaseTable(order, DiningSessionStatus.CLOSED, "Thanh toán hóa đơn " + order.getOrderNumber());
+        releaseTable(order, DiningSessionStatus.CLOSED, "Thanh toán hóa đơn " + order.getOrderNumber(), actor);
 
         return toDto(orderRepository.save(order));
     }
@@ -456,7 +456,7 @@ public class OrderService {
      * Closes the dining session and frees the table, unless another unpaid bill is still on it.
      * Guests who paid early and still wait for food keep the table; staff free it when they leave.
      */
-    private void releaseTable(Order order, DiningSessionStatus sessionStatus, String reason) {
+    private void releaseTable(Order order, DiningSessionStatus sessionStatus, String reason, String actor) {
         RestaurantTable table = order.getTable();
         if (table != null && orderRepository.findOpenByTableId(table.getId()).isPresent()) {
             return;
@@ -467,7 +467,7 @@ public class OrderService {
         if (session != null) {
             session.setStatus(sessionStatus);
             session.setClosedAt(LocalDateTime.now());
-            session.setClosedBy(order.getServerName());
+            session.setClosedBy(actor);
             diningSessionRepository.save(session);
             assignments = tableAssignmentRepository.findByDiningSessionId(session.getId());
         } else if (table != null) {

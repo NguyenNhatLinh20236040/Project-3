@@ -23,8 +23,6 @@ public class CreateOrderRequest {
     private Order.OrderType orderType = Order.OrderType.DINE_IN;
     @Size(max = 500, message = "Ghi chú đơn tối đa 500 ký tự")
     private String note;
-    @Size(max = 50, message = "Tên người phục vụ tối đa 50 ký tự")
-    private String serverName;
     @Builder.Default
     @Valid
     @NotNull(message = "Danh sách món không được để trống")

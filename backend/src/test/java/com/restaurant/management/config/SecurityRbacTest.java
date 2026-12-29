@@ -200,11 +200,20 @@ class SecurityRbacTest {
     }
 
     @Test
+    void waiterNameComesFromTheAccountNotTheRequest() throws Exception {
+        String order = "{\"serverName\":\"Người khác\",\"orderType\":\"TAKEAWAY\",\"items\":[{\"menuItemId\":"
+                + menuItemRepository.findAll().get(0).getId() + ",\"quantity\":1}]}";
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order).with(role("ROLE_STAFF")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serverName").value("nguoi-thu"));
+    }
+
+    @Test
     void malformedCustomerOrderIsABadRequest() throws Exception {
-        String longServerName = "{\"tableId\":" + tableId + ",\"serverName\":\"" + "x".repeat(51) + "\",\"items\":[{\"menuItemId\":1,\"quantity\":1}]}";
+        String longNote = "{\"tableId\":" + tableId + ",\"note\":\"" + "x".repeat(501) + "\",\"items\":[{\"menuItemId\":1,\"quantity\":1}]}";
         String noItemList = "{\"tableId\":" + tableId + ",\"items\":null}";
 
-        for (String order : new String[]{longServerName, noItemList}) {
+        for (String order : new String[]{longNote, noItemList}) {
             mockMvc.perform(post("/api/orders/customer").contentType(MediaType.APPLICATION_JSON).content(order))
                     .andExpect(status().isBadRequest());
         }

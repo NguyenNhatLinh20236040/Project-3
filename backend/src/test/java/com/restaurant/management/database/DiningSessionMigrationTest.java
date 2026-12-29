@@ -90,7 +90,6 @@ public class DiningSessionMigrationTest {
         CreateOrderRequest request = CreateOrderRequest.builder()
                 .tableId(table.getId())
                 .orderType(Order.OrderType.DINE_IN)
-                .serverName("Server A")
                 .items(List.of(
                         AddOrderItemRequest.builder()
                                 .menuItemId(item.getId())
@@ -99,7 +98,7 @@ public class DiningSessionMigrationTest {
                 ))
                 .build();
 
-        OrderDto orderDto = orderService.createOrder(request);
+        OrderDto orderDto = orderService.createOrder(request, "staff");
 
         assertThat(orderDto.getTableId()).isEqualTo(table.getId());
         assertThat(orderDto.getDiningSessionId()).isNotNull();
@@ -117,7 +116,7 @@ public class DiningSessionMigrationTest {
                 .paymentMethod(Order.PaymentMethod.CASH)
                 .build();
 
-        OrderDto paidOrder = orderService.checkout(orderDto.getId(), checkoutRequest);
+        OrderDto paidOrder = orderService.checkout(orderDto.getId(), checkoutRequest, "staff");
         assertThat(paidOrder.getStatus()).isEqualTo(Order.OrderStatus.PAID);
 
         // Verify dining session is closed

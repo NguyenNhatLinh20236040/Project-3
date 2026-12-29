@@ -181,7 +181,6 @@ export default function OrderPosPage() {
       const savedOrder = await orderApi.createOrder({
         tableId: Number(currentTableId),
         orderType: 'DINE_IN',
-        serverName: 'Nhân viên POS',
         items: cartItems.map(({ menuItemId, quantity, note }) => ({ menuItemId, quantity, note })),
       });
       setCurrentOrder(savedOrder);
