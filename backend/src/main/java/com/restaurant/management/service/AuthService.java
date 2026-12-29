@@ -35,7 +35,7 @@ public class AuthService {
             throw new BadRequestException("Tài khoản của bạn đã bị khóa");
         }
 
-        String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name());
+        String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name(), user.getPassword());
 
         return AuthResponse.builder()
                 .token(token)
@@ -65,7 +65,7 @@ public class AuthService {
 
         user = userRepository.save(user);
 
-        String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name());
+        String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name(), user.getPassword());
 
         return AuthResponse.builder()
                 .token(token)
