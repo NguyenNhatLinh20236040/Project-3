@@ -21,6 +21,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OrderService {
 
+    private static final String MOVED_MESSAGE = "Hóa đơn vừa chuyển sang bàn khác, vui lòng tải lại";
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final RestaurantTableRepository tableRepository;
@@ -375,6 +377,59 @@ public class OrderService {
         return toDto(orderRepository.save(order));
     }
 
+    /** Guests change seats: the open bill, its dishes and its dining session follow them to a free table. */
+    @Transactional
+    public OrderDto moveToTable(Long orderId, Long tableId, String actor) {
+        if (!orderRepository.existsById(orderId)) {
+            throw new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId);
+        }
+        Long currentTableId = orderRepository.findTableIdByOrderId(orderId)
+                .orElseThrow(() -> new BadRequestException("Đơn hàng này không gắn với bàn nào"));
+        if (currentTableId.equals(tableId)) {
+            throw new BadRequestException("Hóa đơn đang ở bàn này rồi");
+        }
+        // Always the lower id first, so two crossing moves cannot wait for each other forever
+        RestaurantTable lower = lockTable(Math.min(currentTableId, tableId));
+        RestaurantTable higher = lockTable(Math.max(currentTableId, tableId));
+        RestaurantTable to = lower.getId().equals(tableId) ? lower : higher;
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        RestaurantTable from = order.getTable();
+        if (!from.getId().equals(currentTableId)) {
+            throw new BadRequestException(MOVED_MESSAGE);
+        }
+
+        if (order.getStatus() == Order.OrderStatus.PAID || order.getStatus() == Order.OrderStatus.CANCELLED) {
+            throw new BadRequestException("Hóa đơn đã thanh toán hoặc đã hủy, không thể đổi bàn");
+        }
+        if (to.getStatus() == RestaurantTable.TableStatus.RESERVED) {
+            throw new BadRequestException(to.getTableNumber() + " đã được đặt trước. Nếu chưa tới giờ khách đến, hãy đổi bàn về Trống rồi chuyển");
+        }
+        if (to.getStatus() != RestaurantTable.TableStatus.AVAILABLE || orderRepository.findOpenByTableId(tableId).isPresent()) {
+            throw new BadRequestException(to.getTableNumber() + " không còn trống, vui lòng chọn bàn khác");
+        }
+
+        DiningSession session = order.getDiningSession();
+        if (session != null) {
+            for (TableAssignment seat : tableAssignmentRepository.findByDiningSessionId(session.getId())) {
+                if (seat.isActive()) {
+                    seat.release("Đổi sang " + to.getTableNumber());
+                    tableAssignmentRepository.save(seat);
+                }
+            }
+            tableAssignmentRepository.save(TableAssignment.builder()
+                    .diningSession(session).table(to).assignedAt(LocalDateTime.now()).assignedBy(actor).build());
+        }
+
+        order.setTable(to);
+        Order saved = orderRepository.saveAndFlush(order); // the checks below must no longer find this bill on the old table
+        to.setStatus(RestaurantTable.TableStatus.OCCUPIED);
+        tableRepository.save(to);
+        if (orderRepository.findOpenByTableId(from.getId()).isEmpty()) {
+            freeTable(from);
+        }
+        return toDto(saved);
+    }
+
     private RestaurantTable lockTable(Long tableId) {
         return tableRepository.findByIdForUpdate(tableId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn với ID: " + tableId));
@@ -382,9 +437,17 @@ public class OrderService {
 
     /** Every change to a bill locks its table row first, so two devices never change one bill at the same time. */
     private Order lockOrder(Long orderId) {
-        orderRepository.findTableIdByOrderId(orderId).ifPresent(this::lockTable);
-        return orderRepository.findById(orderId)
+        Long lockedTableId = orderRepository.findTableIdByOrderId(orderId).orElse(null);
+        if (lockedTableId != null) {
+            lockTable(lockedTableId);
+        }
+        Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId));
+        // The bill moved while this request waited: the lock it holds is on the wrong table
+        if (order.getTable() != null && !order.getTable().getId().equals(lockedTableId)) {
+            throw new BadRequestException(MOVED_MESSAGE);
+        }
+        return order;
     }
 
     private OrderItem lockItem(Long itemId) {
@@ -452,10 +515,7 @@ public class OrderService {
                 .build());
     }
 
-    /**
-     * Closes the dining session and frees the table, unless another unpaid bill is still on it.
-     * Guests who paid early and still wait for food keep the table; staff free it when they leave.
-     */
+    /** Closes the dining session and frees the table, unless another unpaid bill is still on it. */
     private void releaseTable(Order order, DiningSessionStatus sessionStatus, String reason, String actor) {
         RestaurantTable table = order.getTable();
         if (table != null && orderRepository.findOpenByTableId(table.getId()).isPresent()) {
@@ -480,7 +540,14 @@ public class OrderService {
             }
         }
 
-        if (table != null && !orderItemRepository.existsPaidDishStillToServe(
+        if (table != null) {
+            freeTable(table);
+        }
+    }
+
+    /** Guests who paid early and still wait for food keep the table; staff free it when they leave. */
+    private void freeTable(RestaurantTable table) {
+        if (!orderItemRepository.existsPaidDishStillToServe(
                 table.getId(), LocalDateTime.now().minus(KitchenService.PAID_VISIBLE))) {
             table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
             tableRepository.save(table);

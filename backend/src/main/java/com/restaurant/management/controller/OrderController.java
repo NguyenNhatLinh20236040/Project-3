@@ -97,6 +97,15 @@ public class OrderController {
         return ResponseEntity.ok(orderService.cancelOrderItem(itemId, request, authentication.getName()));
     }
 
+    @PostMapping("/{orderId}/move")
+    @Operation(summary = "Đổi bàn: chuyển cả hóa đơn đang mở sang bàn trống")
+    public ResponseEntity<OrderDto> moveToTable(
+            @PathVariable Long orderId,
+            @RequestParam Long tableId,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.moveToTable(orderId, tableId, authentication.getName()));
+    }
+
     @PostMapping("/{orderId}/checkout")
     @Operation(summary = "Thanh toán đơn hàng và giải phóng bàn")
     public ResponseEntity<OrderDto> checkout(

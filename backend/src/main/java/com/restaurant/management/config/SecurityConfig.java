@@ -89,7 +89,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/tables/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/menu/*/toggle-availability").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/orders/table/*/active", "/api/orders/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/*/move", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
 
                 // Kitchen screen and dish progress: kitchen, staff and admin

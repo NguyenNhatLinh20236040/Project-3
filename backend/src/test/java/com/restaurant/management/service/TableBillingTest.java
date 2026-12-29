@@ -10,10 +10,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -24,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 class TableBillingTest {
 
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private OrderService orderService;
     @Autowired private TableService tableService;
     @Autowired private ReservationService reservationService;
@@ -35,6 +39,7 @@ class TableBillingTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private MenuItemRepository menuItemRepository;
     @Autowired private RestaurantTableRepository tableRepository;
+    @Autowired private TableAssignmentRepository assignmentRepository;
 
     private RestaurantTable table;
     private MenuItem dish;
@@ -468,6 +473,180 @@ class TableBillingTest {
     }
 
     @Test
+    @DisplayName("Đổi bàn: cả hóa đơn đi theo khách, bàn cũ Trống, bàn mới Có khách")
+    @Transactional
+    void movingTakesTheWholeBill() {
+        Long id = orderService.createOrder(order(dish, 1), "lan").getId();
+        orderService.createOrder(order(drink, 2), "lan");
+        RestaurantTable target = newTable();
+
+        OrderDto moved = orderService.moveToTable(id, target.getId(), "minh");
+
+        assertThat(moved.getId()).isEqualTo(id);
+        assertThat(moved.getTableNumber()).isEqualTo(target.getTableNumber());
+        assertThat(moved.getItems()).hasSize(2);
+        assertThat(moved.getFinalAmount()).isEqualByComparingTo("200000");
+        assertThat(orderService.getActiveOrderByTableId(target.getId()).getId()).isEqualTo(id);
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+        assertThat(tableStatus(target)).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+    }
+
+    @Test
+    @DisplayName("Đổi bàn lưu lại ai đổi, từ bàn nào sang bàn nào")
+    @Transactional
+    void movingRecordsWhoAndWhere() {
+        OrderDto bill = orderService.createOrder(order(dish, 1), "lan");
+        RestaurantTable target = newTable();
+        orderService.moveToTable(bill.getId(), target.getId(), "minh");
+
+        List<TableAssignment> seats = assignmentRepository.findByDiningSessionId(bill.getDiningSessionId());
+        assertThat(seats).hasSize(2);
+        TableAssignment before = seats.stream().filter(a -> !a.isActive()).findFirst().orElseThrow();
+        TableAssignment after = seats.stream().filter(TableAssignment::isActive).findFirst().orElseThrow();
+        assertThat(before.getTable().getId()).isEqualTo(table.getId());
+        assertThat(before.getReleaseReason()).isEqualTo("Đổi sang " + target.getTableNumber());
+        assertThat(after.getTable().getId()).isEqualTo(target.getId());
+        assertThat(after.getAssignedBy()).isEqualTo("minh");
+    }
+
+    @Test
+    @DisplayName("Chỉ chuyển sang bàn đang trống và không có hóa đơn")
+    @Transactional
+    void cannotMoveToABusyOrReservedTable() {
+        Long id = orderService.createOrder(order(dish, 1), "staff").getId();
+        RestaurantTable busy = newTable();
+        busy.setStatus(RestaurantTable.TableStatus.OCCUPIED);
+        RestaurantTable reserved = newTable();
+        reserved.setStatus(RestaurantTable.TableStatus.RESERVED);
+        RestaurantTable unpaid = newTable();
+        orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).table(unpaid).build());
+
+        for (RestaurantTable target : List.of(busy, unpaid)) {
+            assertThatThrownBy(() -> orderService.moveToTable(id, target.getId(), "staff"))
+                    .isInstanceOf(BadRequestException.class).hasMessageContaining("không còn trống");
+        }
+        assertThatThrownBy(() -> orderService.moveToTable(id, reserved.getId(), "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đã được đặt trước");
+        assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đang ở");
+        assertThat(orderService.getActiveOrderByTableId(table.getId()).getId()).isEqualTo(id);
+    }
+
+    @Test
+    @DisplayName("Không chuyển đơn đã trả, đã hủy hoặc không gắn bàn")
+    @Transactional
+    void cannotMoveAClosedBillOrOneWithoutATable() {
+        Long paid = orderService.createOrder(order(dish, 1), "staff").getId();
+        orderService.checkout(paid, pay(), "staff");
+        table = newTable();
+        Long cancelled = orderService.createOrder(order(dish, 1), "staff").getId();
+        orderService.updateOrderStatus(cancelled, Order.OrderStatus.CANCELLED, "staff");
+        Long takeaway = orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).build()).getId();
+        Long target = newTable().getId();
+
+        for (Long id : List.of(paid, cancelled, takeaway)) {
+            assertThatThrownBy(() -> orderService.moveToTable(id, target, "staff")).isInstanceOf(BadRequestException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("Đơn cũ không có phiên ăn vẫn đổi bàn được")
+    @Transactional
+    void billWithoutASessionCanMove() {
+        table.setStatus(RestaurantTable.TableStatus.OCCUPIED);
+        Long id = orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).table(table).build()).getId();
+        RestaurantTable target = newTable();
+
+        assertThat(orderService.moveToTable(id, target.getId(), "staff").getTableId()).isEqualTo(target.getId());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Thu tiền sau khi đổi bàn thì bàn mới về Trống, phiên ăn đóng")
+    @Transactional
+    void payingAfterMovingFreesTheNewTable() {
+        OrderDto bill = orderService.createOrder(order(dish, 1), "staff");
+        RestaurantTable target = newTable();
+        orderService.moveToTable(bill.getId(), target.getId(), "staff");
+        serve(bill.getItems().get(0).getId());
+        orderService.checkout(bill.getId(), pay(), "staff");
+
+        assertThat(tableStatus(target)).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+        assertThat(assignmentRepository.findByDiningSessionId(bill.getDiningSessionId())).noneMatch(TableAssignment::isActive);
+        assertThat(orderRepository.findById(bill.getId()).orElseThrow().getDiningSession().getStatus()).isEqualTo(DiningSessionStatus.CLOSED);
+    }
+
+    @Test
+    @DisplayName("Hai hóa đơn cùng chuyển vào một bàn trống: chỉ một được")
+    void twoBillsRacingForOneTable() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            table = newTable();
+            Long first = orderService.createOrder(order(dish, 1), "staff").getId();
+            table = newTable();
+            Long second = orderService.createOrder(order(dish, 1), "staff").getId();
+            Long target = newTable().getId();
+
+            atTheSameTime(() -> orderService.moveToTable(first, target, "a"), () -> orderService.moveToTable(second, target, "b"));
+
+            assertThat(orderRepository.findByTableId(target)).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("Hai hóa đơn đổi chỗ chéo nhau không làm kẹt hệ thống")
+    void crossingMovesDoNotDeadlock() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            RestaurantTable left = table = newTable();
+            Long first = orderService.createOrder(order(dish, 1), "staff").getId();
+            RestaurantTable right = table = newTable();
+            Long second = orderService.createOrder(order(dish, 1), "staff").getId();
+
+            atTheSameTime(() -> orderService.moveToTable(first, right.getId(), "a"),
+                    () -> orderService.moveToTable(second, left.getId(), "b"));
+
+            assertThat(orderRepository.findByTableId(left.getId())).hasSize(1);
+            assertThat(orderRepository.findByTableId(right.getId())).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("Lệnh đang chờ khóa bàn cũ bị từ chối khi hóa đơn đã sang bàn khác")
+    void requestWaitingOnTheOldTableIsRejectedAfterTheMove() throws Exception {
+        Long bill = orderService.createOrder(order(dish, 1), "staff").getId();
+        Long target = newTable().getId();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<OrderDto> payment = new TransactionTemplate(transactionManager).execute(tx -> {
+            orderService.moveToTable(bill, target, "a"); // not committed yet: the old table is still locked
+            Future<OrderDto> waiting = pool.submit(() -> orderService.checkout(bill, pay(), "b"));
+            assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            return waiting;
+        });
+
+        assertThatThrownBy(() -> payment.get(20, TimeUnit.SECONDS)).cause()
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("vừa chuyển sang bàn khác");
+        pool.shutdown();
+    }
+
+    @Test
+    @DisplayName("Đổi bàn đúng lúc thu tiền: tối đa một giao dịch, trạng thái bàn khớp với hóa đơn")
+    void movingWhilePaying() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            table = newTable();
+            OrderDto bill = orderService.createOrder(order(dish, 1), "staff");
+            serve(bill.getItems().get(0).getId());
+            RestaurantTable target = newTable();
+
+            atTheSameTime(() -> orderService.moveToTable(bill.getId(), target.getId(), "a"),
+                    () -> orderService.checkout(bill.getId(), pay(), "b"));
+
+            boolean paid = orderRepository.findById(bill.getId()).orElseThrow().getStatus() == Order.OrderStatus.PAID;
+            assertThat(paymentRepository.findByOrderId(bill.getId())).hasSize(paid ? 1 : 0);
+            assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+            assertThat(tableStatus(target)).isEqualTo(paid ? RestaurantTable.TableStatus.AVAILABLE : RestaurantTable.TableStatus.OCCUPIED);
+        }
+    }
+
+    @Test
     @DisplayName("Hai khách cùng bàn gửi đơn đầu cùng lúc vẫn chung một hóa đơn")
     void twoGuestsOrderingAtOnceShareOneBill() throws Exception {
         for (int round = 0; round < 10; round++) {
@@ -537,15 +716,26 @@ class TableBillingTest {
     }
 
     private RestaurantTable.TableStatus tableStatus() {
-        return tableRepository.findById(table.getId()).orElseThrow().getStatus();
+        return tableStatus(table);
     }
 
-    /** Chạy một việc trên hai luồng xuất phát cùng lúc; luồng bị từ chối là bình thường. */
+    private RestaurantTable.TableStatus tableStatus(RestaurantTable any) {
+        return tableRepository.findById(any.getId()).orElseThrow().getStatus();
+    }
+
     private void atTheSameTime(Callable<?> action) throws Exception {
+        atTheSameTime(action, action);
+    }
+
+    /** Chạy hai việc trên hai luồng xuất phát cùng lúc; luồng bị từ chối là bình thường. */
+    private void atTheSameTime(Callable<?> one, Callable<?> other) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CyclicBarrier start = new CyclicBarrier(2);
-        Callable<Object> task = () -> { start.await(); return action.call(); };
-        for (Future<Object> result : List.of(pool.submit(task), pool.submit(task))) {
+        List<Future<Object>> results = new ArrayList<>();
+        for (Callable<?> action : List.of(one, other)) {
+            results.add(pool.submit(() -> { start.await(); return action.call(); }));
+        }
+        for (Future<Object> result : results) {
             try {
                 result.get(20, TimeUnit.SECONDS);
             } catch (ExecutionException rejected) {
