@@ -20,6 +20,11 @@ const readHidden = () => {
   }
 };
 
+// Defined once, so a later render cannot reopen a dialog that is closing
+const openModal = (el) => {
+  if (el && !el.open) el.showModal();
+};
+
 const place = (item) => item.tableNumber || 'Mang về';
 
 export default function KitchenPage() {
@@ -295,7 +300,7 @@ export default function KitchenPage() {
 
       {soldOutItem && (
         <dialog
-          ref={(el) => el && !el.open && el.showModal()}
+          ref={openModal}
           onClose={() => setSoldOutItem(null)}
           aria-labelledby="sold-out-title"
           className="m-auto w-[calc(100%-2rem)] max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-left backdrop:bg-slate-950/60"
@@ -312,16 +317,16 @@ export default function KitchenPage() {
               <button
                 type="button"
                 autoFocus
-                onClick={() => setSoldOutItem(null)}
+                onClick={(e) => e.currentTarget.closest('dialog').close()}
                 className="min-h-11 px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
               >
                 Vẫn còn món
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   setAvailable(soldOutItem, false);
-                  setSoldOutItem(null);
+                  e.currentTarget.closest('dialog').close();
                 }}
                 className="min-h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition-colors"
               >

@@ -60,7 +60,7 @@ POS luôn gửi `serverName: "Nhân viên POS"`, và mở đơn, gọi thêm, th
 **Interfaces:**
 - Produces: `generateToken(String username, String role, String passwordHash)`; `boolean matchesPassword(String token, String passwordHash)`
 
-- [ ] **Step 1: Viết `AccountAccessTest` trượt** (`@SpringBootTest`, MockMvc, đăng nhập thật qua `/api/auth/login`, không dùng `@WithMockUser` vì nó bỏ qua bộ lọc).
+- [x] **Step 1: Viết `AccountAccessTest` trượt** (`@SpringBootTest`, MockMvc, đăng nhập thật qua `/api/auth/login`, không dùng `@WithMockUser` vì nó bỏ qua bộ lọc).
 
 | Test | Khẳng định |
 |---|---|
@@ -71,9 +71,9 @@ POS luôn gửi `serverName: "Nhân viên POS"`, và mở đơn, gọi thêm, th
 
 Thêm vào `JwtTokenProviderTest`: token không có dấu mật khẩu → `matchesPassword` false, không ném lỗi.
 
-- [ ] **Step 2: Chạy, xác nhận trượt** ở hai test đầu.
-- [ ] **Step 3: Sửa.** Token thêm claim `pwd`: 16 ký tự hex đầu của SHA-256 trên mã băm mật khẩu. Không đưa mã băm vào token, vì ai cũng đọc được nội dung token. Bộ lọc chỉ nhận khi `userDetails.isEnabled()` và `matchesPassword(...)`; không đạt thì coi như chưa đăng nhập.
-- [ ] **Step 4: Chạy toàn bộ `./gradlew test`. Commit** `fix: end sessions of locked accounts and changed passwords`
+- [x] **Step 2: Chạy, xác nhận trượt** ở hai test đầu.
+- [x] **Step 3: Sửa.** Token thêm claim `pwd`: 16 ký tự hex đầu của SHA-256 trên mã băm mật khẩu. Không đưa mã băm vào token, vì ai cũng đọc được nội dung token. Bộ lọc chỉ nhận khi `userDetails.isEnabled()` và `matchesPassword(...)`; không đạt thì coi như chưa đăng nhập.
+- [x] **Step 4: Chạy toàn bộ `./gradlew test`. Commit** `fix: end sessions of locked accounts and changed passwords`
 
 ---
 
@@ -94,7 +94,7 @@ Thêm vào `JwtTokenProviderTest`: token không có dấu mật khẩu → `matc
   - `PUT /api/users/{id}/password` `{password}` → 204
   - `UserDto`: `id, username, fullName, phone, email, role, active, createdAt`
 
-- [ ] **Step 1: Viết test trượt.**
+- [x] **Step 1: Viết test trượt.**
 
 | Test | Khẳng định |
 |---|---|
@@ -108,10 +108,10 @@ Thêm vào `JwtTokenProviderTest`: token không có dấu mật khẩu → `matc
 | `accountResponsesHideThePassword` | JSON không có `password` |
 | `badAccountFieldsAreABadRequest` | mật khẩu 7 ký tự, 65 ký tự, tên đăng nhập 51 ký tự, họ tên trống → 400 |
 
-- [ ] **Step 2: Chạy, xác nhận trượt.**
-- [ ] **Step 3: Viết code.** Giới hạn theo cột: tên đăng nhập 50, họ tên 100, điện thoại 20, email 100. Cắt khoảng trắng đầu cuối của tên đăng nhập khi tạo và khi đăng nhập; tìm bằng `findByUsernameIgnoreCase`. Token vẫn mang tên đã lưu. Giới hạn trên của mật khẩu là 64 ký tự và 72 byte, vì BCrypt bỏ qua phần sau byte 72. Người thao tác lấy từ `Authentication`.
-- [ ] **Step 4: Xóa đường `register` cũ** cùng dòng phân quyền của nó và `authApi.register`. `grep -rn "auth/register" backend frontend/src` phải rỗng.
-- [ ] **Step 5: Chạy toàn bộ `./gradlew test`. Commit** `feat: add account management api`
+- [x] **Step 2: Chạy, xác nhận trượt.**
+- [x] **Step 3: Viết code.** Giới hạn theo cột: tên đăng nhập 50, họ tên 100, điện thoại 20, email 100. Cắt khoảng trắng đầu cuối của tên đăng nhập khi tạo và khi đăng nhập; tìm bằng `findByUsernameIgnoreCase`. Token vẫn mang tên đã lưu. Giới hạn trên của mật khẩu là 64 ký tự và 72 byte, vì BCrypt bỏ qua phần sau byte 72. Người thao tác lấy từ `Authentication`.
+- [x] **Step 4: Xóa đường `register` cũ** cùng dòng phân quyền của nó và `authApi.register`. `grep -rn "auth/register" backend frontend/src` phải rỗng.
+- [x] **Step 5: Chạy toàn bộ `./gradlew test`. Commit** `feat: add account management api`
 
 ---
 
@@ -121,7 +121,7 @@ Thêm vào `JwtTokenProviderTest`: token không có dấu mật khẩu → `matc
 - Create: `frontend/src/pages/admin/UserManagement.jsx`, `frontend/src/api/userApi.js`
 - Modify: `frontend/src/App.jsx` (`/admin/users`, chỉ admin), `frontend/src/layouts/WorkspaceLayout.jsx` (mục "Tài Khoản Nhân Viên")
 
-- [ ] **Step 1: Bảng.**
+- [x] **Step 1: Bảng.**
 
 ```text
 Tài Khoản Nhân Viên                         [+ Thêm tài khoản]
@@ -137,9 +137,9 @@ Bếp Trưởng      kitchen        Bếp         Đã khóa      Sửa  Mật k
   - Hộp đặt lại mật khẩu nhắc: "Báo mật khẩu mới trực tiếp cho nhân viên. Các máy đang đăng nhập sẽ bị đăng xuất."
   - Lỗi hiện trong form và giữ dữ liệu đã nhập. Lỗi tải danh sách có nút thử lại.
 
-- [ ] **Step 2: Lỗi nhập liệu bằng tiếng Việt.** Backend trả lỗi dạng `{trường: lỗi}`, còn `axiosClient.js` chỉ đọc `message` nên người dùng thấy "Request failed with status code 400". Khi không có `message`, lấy lỗi đầu tiên trong đối tượng đó.
+- [x] **Step 2: Lỗi nhập liệu bằng tiếng Việt.** Backend trả lỗi dạng `{trường: lỗi}`, còn `axiosClient.js` chỉ đọc `message` nên người dùng thấy "Request failed with status code 400". Khi không có `message`, lấy lỗi đầu tiên trong đối tượng đó.
 
-- [ ] **Step 3: Build, lint, thử trên trình duyệt** ở 390, 768, 1024, 1366px:
+- [x] **Step 3: Build, lint, thử trên trình duyệt** ở 390, 768, 1024, 1366px:
   - Mật khẩu 7 ký tự: thấy lỗi tiếng Việt.
   - Tạo tài khoản bếp, đăng nhập ở cửa sổ khác, vào thẳng màn hình bếp.
   - Khóa tài khoản đó: màn hình bếp về trang đăng nhập trong 5 giây, đăng nhập lại thấy "đã bị khóa".
@@ -147,7 +147,7 @@ Bếp Trưởng      kitchen        Bếp         Đã khóa      Sửa  Mật k
   - Nhân viên gõ `/admin/users`: bị đưa về sơ đồ bàn.
   - Dùng được bằng bàn phím; bảng không làm trang cuộn ngang.
 
-- [ ] **Step 4: Commit** `feat: add the staff accounts page`
+- [x] **Step 4: Commit** `feat: add the staff accounts page`
 
 ---
 
@@ -160,18 +160,18 @@ Bếp Trưởng      kitchen        Bếp         Đã khóa      Sửa  Mật k
 **Interfaces:**
 - Produces: `createOrder(CreateOrderRequest, String actor)`, `addItemsToOrder(Long, List<AddOrderItemRequest>, String actor)`, `checkout(Long, CheckoutRequest, String actor)`, `updateOrderStatus(Long, OrderStatus, String actor)`. Controller truyền `authentication.getName()`; khách tự gọi thì actor là "Đặt món trực tuyến".
 
-- [ ] **Step 1: Viết test trượt.** `cashierIsRecordedNotTheWaiter`: `lan` mở đơn, `minh` gọi thêm, `thu` thu tiền → `order.serverName` là `lan`; lịch sử món gọi thêm ghi `minh`; `payment.createdBy`, lịch sử `PAID` và `diningSession.closedBy` ghi `thu`.
-- [ ] **Step 2: Test qua API.** Gửi `serverName: "Người khác"` với tài khoản `staff` → đơn vẫn ghi `staff`.
-- [ ] **Step 3: Sửa, chạy toàn bộ test.** `grep -n "getServerName()" OrderService.java` chỉ còn ở phần dựng `OrderDto`.
-- [ ] **Step 4: Commit** `fix: record who opened and who settled each bill`
+- [x] **Step 1: Viết test trượt.** `cashierIsRecordedNotTheWaiter`: `lan` mở đơn, `minh` gọi thêm, `thu` thu tiền → `order.serverName` là `lan`; lịch sử món gọi thêm ghi `minh`; `payment.createdBy`, lịch sử `PAID` và `diningSession.closedBy` ghi `thu`.
+- [x] **Step 2: Test qua API.** Gửi `serverName: "Người khác"` với tài khoản `staff` → đơn vẫn ghi `staff`.
+- [x] **Step 3: Sửa, chạy toàn bộ test.** `grep -n "getServerName()" OrderService.java` chỉ còn ở phần dựng `OrderDto`.
+- [x] **Step 4: Commit** `fix: record who opened and who settled each bill`
 
 ---
 
 ### Task 5: Tài liệu và kiểm tra cuối
 
-- [ ] Cập nhật `ROLE_AND_ACCESS_MATRIX.md`, `ARCHITECTURE.md`, `README.md`; bản ở máy: kịch bản demo, sổ tay. Tìm chỗ còn nhắc `auth/register`.
-- [ ] Chạy lại toàn bộ test, build, lint và một lượt demo.
-- [ ] Reviewer độc lập soát nhánh, tập trung vào phân quyền; sửa lỗi Critical và Important. Commit `docs: describe account management`
+- [x] Cập nhật `ROLE_AND_ACCESS_MATRIX.md`, `ARCHITECTURE.md`, `README.md`; bản ở máy: kịch bản demo, sổ tay. Tìm chỗ còn nhắc `auth/register`.
+- [x] Chạy lại toàn bộ test, build, lint và một lượt demo.
+- [x] Reviewer độc lập soát nhánh, tập trung vào phân quyền; sửa lỗi Critical và Important. Commit `docs: describe account management`
 
 ## Không làm
 
@@ -182,6 +182,13 @@ Màn hình xem người thu và lịch sử (dữ liệu đã có trong database
 - Sau khi nâng cấp, mọi người phải đăng nhập lại một lần.
 - Hai admin hạ quyền lẫn nhau đúng cùng lúc thì có thể không còn admin nào. Hiếm, chấp nhận.
 - Ba tài khoản mẫu vẫn dùng mật khẩu ngắn, chỉ dành cho demo.
+- Tài khoản tạo bằng API `register` cũ mà tên có khoảng trắng đầu hoặc cuối sẽ không đăng nhập được nữa. Kiểm tra bảng `users` một lần trên MySQL.
+
+## Thay đổi khi làm
+
+- Thiếu quyền trả 403 kèm lời giải thích. Trước đây trả 401 nên giao diện tự đăng xuất người bị hạ quyền.
+- `PUT /api/users/{id}` không gửi `role` thì giữ vai trò hiện tại, để form mở từ trước không trả lại quyền đã thu.
+- Bỏ hẳn `serverName` khỏi yêu cầu gọi món.
 
 ## Nguồn
 

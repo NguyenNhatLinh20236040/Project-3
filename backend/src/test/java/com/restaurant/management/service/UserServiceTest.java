@@ -69,6 +69,16 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("Sửa thông tin mà không gửi vai trò thì giữ vai trò hiện tại; tạo mới thì bắt buộc có")
+    void editingWithoutARoleKeepsTheCurrentOne() {
+        Long id = userService.createUser(account("sep2", Role.ROLE_ADMIN)).getId();
+        userService.updateUser(id, profile("Sếp Hai", Role.ROLE_STAFF), "admin");
+
+        assertThat(userService.updateUser(id, profile("Sếp Hai Mới", null), "admin").getRole()).isEqualTo(Role.ROLE_STAFF);
+        assertThatThrownBy(() -> userService.createUser(account("thieu", null))).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     @DisplayName("Đặt lại mật khẩu thay hẳn mật khẩu cũ")
     void resettingThePasswordReplacesIt() {
         Long id = userService.createUser(account("lan", Role.ROLE_STAFF)).getId();

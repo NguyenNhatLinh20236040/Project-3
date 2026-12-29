@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { UsersRound, Plus } from 'lucide-react';
 import { userApi } from '../../api/userApi';
 import { useAuth } from '../../context/AuthContext';
@@ -20,7 +20,7 @@ const rowButton =
   'min-h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden transition-colors disabled:opacity-50';
 
 export default function UserManagement() {
-  const { user: me } = useAuth();
+  const { user: me, rename } = useAuth();
   const { showToast } = useToast();
   const [users, setUsers] = useState(null); // null until loaded
   const [loadError, setLoadError] = useState('');
@@ -30,6 +30,13 @@ export default function UserManagement() {
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const dialog = useRef(null); // closing the element itself gives focus back to the button that opened it
+
+  // Stable, so it runs once when the dialog appears and a later render cannot reopen it while it is closing
+  const openDialog = useCallback((el) => {
+    dialog.current = el;
+    if (el && !el.open) el.showModal();
+  }, []);
 
   const load = useCallback(
     () =>
@@ -62,7 +69,8 @@ export default function UserManagement() {
     setError('');
     try {
       await action();
-      setMode(null);
+      dialog.current?.focus(); // the disabled button lost focus, and only a focused dialog gives it back
+      dialog.current?.close();
       showToast(message, 'success');
       await load();
     } catch (err) {
@@ -76,7 +84,14 @@ export default function UserManagement() {
     e.preventDefault();
     const { username, password, ...profile } = form;
     if (mode === 'create') run(() => userApi.createUser(form), `Đã tạo tài khoản ${username.trim()}`);
-    if (mode === 'edit') run(() => userApi.updateUser(target.id, profile), `Đã lưu ${profile.fullName}`);
+    if (mode === 'edit') {
+      // Send the role only when it was changed here: this list may be older than another admin's change
+      const role = profile.role === target.role ? null : profile.role;
+      run(async () => {
+        const saved = await userApi.updateUser(target.id, { ...profile, role });
+        if (isMe(target)) rename(saved.fullName);
+      }, `Đã lưu ${profile.fullName}`);
+    }
     if (mode === 'password') run(() => userApi.resetPassword(target.id, password), `Đã đặt mật khẩu mới cho ${target.fullName}`);
     if (mode === 'lock') run(() => userApi.setActive(target.id, false), `Đã khóa ${target.fullName}`);
   };
@@ -189,9 +204,10 @@ export default function UserManagement() {
 
       {mode && (
         <dialog
-          ref={(el) => el && !el.open && el.showModal()}
+          ref={openDialog}
           onCancel={(e) => saving && e.preventDefault()}
           onClose={() => setMode(null)}
+          tabIndex={-1}
           aria-labelledby="account-dialog-title"
           className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-left backdrop:bg-slate-950/60"
         >
@@ -222,6 +238,7 @@ export default function UserManagement() {
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
                     className={inputClass}
                   >
+                    {!ROLES[form.role] && <option value={form.role}>Khách hàng</option>}
                     {Object.entries(ROLES).map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
                     ))}
@@ -264,7 +281,7 @@ export default function UserManagement() {
             )}
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button type="button" disabled={saving} onClick={() => setMode(null)} className={rowButton}>
+              <button type="button" disabled={saving} onClick={() => dialog.current?.close()} className={rowButton}>
                 Bỏ qua
               </button>
               <button

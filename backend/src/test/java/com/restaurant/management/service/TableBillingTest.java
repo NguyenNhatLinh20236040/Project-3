@@ -111,6 +111,8 @@ class TableBillingTest {
         assertThat(paymentRepository.findByOrderId(bill.getId()).get(0).getCreatedBy()).isEqualTo("thu");
         assertThat(orderHistoryRepository.findByOrderIdOrderByOccurredAtAsc(bill.getId()))
                 .filteredOn(h -> h.getToStatus().equals("PAID")).extracting(OrderStatusHistory::getActor).containsExactly("thu");
+        assertThat(orderHistoryRepository.findByOrderIdOrderByOccurredAtAsc(bill.getId()))
+                .filteredOn(h -> h.getToStatus().equals("PREPARING")).extracting(OrderStatusHistory::getActor).containsOnly("bep");
     }
 
     @Test
