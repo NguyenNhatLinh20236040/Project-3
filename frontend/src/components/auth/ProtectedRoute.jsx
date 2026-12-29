@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { workspaceHome } from '../../utils/workspaceHome';
 
 export default function ProtectedRoute({ allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -20,8 +21,7 @@ export default function ProtectedRoute({ allowedRoles, children }) {
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    const fallback = user.role === 'ROLE_STAFF' ? '/pos/tables' : '/';
-    return <Navigate to={fallback} replace />;
+    return <Navigate to={workspaceHome(user.role)} replace />;
   }
 
   return children || <Outlet />;

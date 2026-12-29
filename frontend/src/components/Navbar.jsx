@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { ShoppingBag, Lock } from 'lucide-react';
 import BrandLogo from './common/BrandLogo';
+import { workspaceHome } from '../utils/workspaceHome';
 
 const CUSTOMER_LINKS = [
   { to: '/', label: 'Trang Chủ' },
@@ -65,7 +66,7 @@ export default function Navbar() {
             </button>
 
             <Link
-              to={user ? (user.role === 'ROLE_ADMIN' ? '/admin/dashboard' : '/pos/tables') : '/login'}
+              to={user ? workspaceHome(user.role) : '/login'}
               className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-hidden text-xs font-medium transition-colors"
               title={user ? 'Vào không gian làm việc nội bộ' : 'Đăng nhập dành cho Nhân viên & Quản lý'}
             >

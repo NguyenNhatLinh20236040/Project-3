@@ -20,6 +20,7 @@ import OrderTrackingPage from './pages/customer/OrderTrackingPage';
 import TableMapPage from './pages/pos/TableMapPage';
 import OrderPosPage from './pages/pos/OrderPosPage';
 import ReservationManagement from './pages/admin/ReservationManagement';
+import KitchenPage from './pages/kitchen/KitchenPage';
 
 // Admin-only Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -45,19 +46,24 @@ export default function App() {
             {/* 2. Internal Login Page */}
             <Route path="/login" element={<LoginPage />} />
 
-            {/* 3. Internal Workspace (POS for Staff + Admin, Management for Admin) */}
+            {/* 3. Internal Workspace (Kitchen for all, POS for Staff + Admin, Management for Admin) */}
             <Route
               element={
-                <ProtectedRoute allowedRoles={['ROLE_STAFF', 'ROLE_ADMIN']}>
+                <ProtectedRoute allowedRoles={['ROLE_STAFF', 'ROLE_ADMIN', 'ROLE_KITCHEN']}>
                   <WorkspaceLayout />
                 </ProtectedRoute>
               }
             >
               {/* Staff + Admin POS & Reservations */}
-              <Route path="/pos/tables" element={<TableMapPage />} />
-              <Route path="/pos/order" element={<OrderPosPage />} />
-              <Route path="/pos/reservations" element={<ReservationManagement />} />
-              <Route path="/admin/reservations" element={<Navigate to="/pos/reservations" replace />} />
+              <Route element={<ProtectedRoute allowedRoles={['ROLE_STAFF', 'ROLE_ADMIN']} />}>
+                <Route path="/pos/tables" element={<TableMapPage />} />
+                <Route path="/pos/order" element={<OrderPosPage />} />
+                <Route path="/pos/reservations" element={<ReservationManagement />} />
+                <Route path="/admin/reservations" element={<Navigate to="/pos/reservations" replace />} />
+              </Route>
+
+              {/* Kitchen + Staff + Admin */}
+              <Route path="/kitchen" element={<KitchenPage />} />
 
               {/* Admin-only Back-office */}
               <Route element={<ProtectedRoute allowedRoles={['ROLE_ADMIN']} />}>
