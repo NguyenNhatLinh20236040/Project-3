@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface OrderItemStatusHistoryRepository extends JpaRepository<OrderItemStatusHistory, Long> {
     List<OrderItemStatusHistory> findByOrderItemIdOrderByOccurredAtAsc(Long orderItemId);
+    List<OrderItemStatusHistory> findByOrderItemIdInOrderByOccurredAtAsc(List<Long> orderItemIds);
 }
 

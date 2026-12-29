@@ -87,7 +87,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
 
-                // Dish progress: kitchen, staff and admin
+                // Kitchen screen and dish progress: kitchen, staff and admin
+                .requestMatchers("/api/kitchen/**").hasAnyAuthority("ROLE_KITCHEN", "ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/orders/items/*/status").hasAnyAuthority("ROLE_KITCHEN", "ROLE_STAFF", "ROLE_ADMIN")
 
                 // Admin-only management & analytics endpoints
