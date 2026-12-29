@@ -258,6 +258,16 @@ class SecurityRbacTest {
     }
 
     @Test
+    void onlyStaffAndAdminMoveABill() throws Exception {
+        mockMvc.perform(post("/api/orders/1/move").param("tableId", "2")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/orders/1/move").param("tableId", "2").with(role("ROLE_KITCHEN"))).andExpect(status().isForbidden());
+        // Past the permission check: this order simply does not exist
+        for (String allowed : new String[]{"ROLE_STAFF", "ROLE_ADMIN"}) {
+            mockMvc.perform(post("/api/orders/999999/move").param("tableId", "2").with(role(allowed))).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     void malformedCustomerOrderIsABadRequest() throws Exception {
         String longNote = "{\"tableId\":" + tableId + ",\"note\":\"" + "x".repeat(501) + "\",\"items\":[{\"menuItemId\":1,\"quantity\":1}]}";
         String noItemList = "{\"tableId\":" + tableId + ",\"items\":null}";
