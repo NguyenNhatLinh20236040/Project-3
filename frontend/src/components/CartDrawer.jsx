@@ -106,7 +106,6 @@ export default function CartDrawer() {
         tableId: orderType === 'DINE_IN' ? Number(selectedTableId) : null,
         orderType,
         note: `Khách: ${customerName.trim()} (${customerPhone.trim()})`,
-        serverName: 'Đặt món trực tuyến',
         items: items.map((i) => ({
           menuItemId: i.id,
           quantity: i.quantity,

@@ -2,22 +2,12 @@ import React, { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import BrandLogo from '../../components/common/BrandLogo';
-import { Lock, User, AlertCircle, ShieldCheck, UserCheck, ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { workspaceHome } from '../../utils/workspaceHome';
+import { Lock, User, AlertCircle, ShieldCheck, UserCheck, ArrowLeft, ChefHat, Eye, EyeOff, Loader2 } from 'lucide-react';
 
 function resolveWorkspaceHome(role, fromPathname) {
-  if (role === 'ROLE_ADMIN') {
-    if (fromPathname && (fromPathname.startsWith('/admin') || fromPathname.startsWith('/pos'))) {
-      return fromPathname;
-    }
-    return '/admin/dashboard';
-  }
-  if (role === 'ROLE_STAFF') {
-    if (fromPathname && fromPathname.startsWith('/pos')) {
-      return fromPathname;
-    }
-    return '/pos/tables';
-  }
-  return '/';
+  const allowed = { ROLE_ADMIN: ['/admin', '/pos', '/kitchen'], ROLE_STAFF: ['/pos', '/kitchen'] }[role] || [];
+  return allowed.some((prefix) => fromPathname?.startsWith(prefix)) ? fromPathname : workspaceHome(role);
 }
 
 export default function LoginPage() {
@@ -133,6 +123,14 @@ export default function LoginPage() {
                 >
                   <UserCheck className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
                   Nhân viên (POS)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillQuickAccount('kitchen', '123456')}
+                  className="min-h-11 flex items-center justify-center gap-1.5 py-2 px-2.5 bg-white border border-amber-300 hover:bg-amber-100/60 rounded-xl text-xs font-semibold text-amber-950 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-hidden transition-colors shadow-2xs cursor-pointer"
+                >
+                  <ChefHat className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                  Bếp
                 </button>
               </div>
             </div>

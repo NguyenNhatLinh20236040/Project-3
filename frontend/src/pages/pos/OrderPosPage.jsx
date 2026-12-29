@@ -7,6 +7,7 @@ import VietQrModal from '../../components/VietQrModal';
 import CancelItemModal from '../../components/CancelItemModal';
 import BrandLogo from '../../components/common/BrandLogo';
 import { useToast } from '../../context/ToastContext';
+import { ITEM_STATUS } from '../../utils/itemStatus';
 import { 
   Search, 
   Plus, 
@@ -24,11 +25,9 @@ import {
   AlertCircle
 } from 'lucide-react';
 
-const ITEM_STATUS = {
-  QUEUED: { label: 'Chờ nấu', next: 'Bắt đầu nấu', chip: 'bg-amber-100 text-amber-800' },
-  COOKING: { label: 'Đang nấu', next: 'Ra món', chip: 'bg-blue-100 text-blue-800' },
-  SERVED: { label: 'Đã ra món', chip: 'bg-emerald-100 text-emerald-800' },
-};
+const REFRESH_MS = 5000;
+
+const isUnserved = (item) => item.status !== 'SERVED';
 
 export default function OrderPosPage() {
   const [searchParams] = useSearchParams();
@@ -47,13 +46,17 @@ export default function OrderPosPage() {
   const [currentTableId, setCurrentTableId] = useState(initialTableId || '');
   const [pendingTableId, setPendingTableId] = useState(null);
   const shownTableId = useRef(null);
+  const lastBillLoad = useRef(0); // a reply that is not the newest one is out of date
   const [currentOrder, setCurrentOrder] = useState(null);
   const [cartItems, setCartItems] = useState([]); // new dishes only; sent dishes live in currentOrder.items
+  const [goneBillId, setGoneBillId] = useState(null); // a bill that was on screen and is no longer open on this table
   const [cancelingItem, setCancelingItem] = useState(null);
   const [discountPercent, setDiscountPercent] = useState(0);
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [changingItem, setChangingItem] = useState(false); // from a dish change until the new bill is on screen
+  const [tableKept, setTableKept] = useState(null); // after payment: is the table still taken? null until known
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paidOrderInfo, setPaidOrderInfo] = useState(null);
   const [error, setError] = useState('');
@@ -70,6 +73,19 @@ export default function OrderPosPage() {
     }
   }, [currentTableId]);
 
+  // Show dishes the kitchen has finished or sold out. Paused while an action is open: the amount on the QR must not move.
+  const billId = currentOrder?.id;
+  const refreshPaused = loading || changingItem || isQrModalOpen || paymentSuccess || Boolean(cancelingItem);
+  useEffect(() => {
+    if (!currentTableId || refreshPaused) return;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      loadActiveOrder(currentTableId, billId, true);
+      loadCategoriesAndMenu();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [currentTableId, billId, refreshPaused]);
+
   const loadCategoriesAndMenu = async () => {
     try {
       const [cats, items] = await Promise.all([
@@ -77,6 +93,7 @@ export default function OrderPosPage() {
         menuApi.getMenuItems(),
       ]);
       setCategories(cats || []);
+      setSelectedCategory((id) => (cats?.some((c) => c.id === id) ? id : null)); // it may have been deleted
       setMenuItems(items || []);
     } catch (err) {
       console.error('Failed to load menu', err);
@@ -96,24 +113,29 @@ export default function OrderPosPage() {
   };
 
   // billId: the bill on screen, whose discount is kept only if the server returns that same bill
-  const loadActiveOrder = async (tableId, billId) => {
+  const loadActiveOrder = async (tableId, billId, silent = false) => {
+    const request = ++lastBillLoad.current;
     let order = null;
     try {
-      order = await orderApi.getActiveOrderByTable(tableId);
+      order = await orderApi.getActiveOrderByTable(tableId, silent ? { timeout: 4000 } : undefined);
     } catch (err) {
       if (err.status !== 404) { // 404: no unpaid bill on this table
-        setError('Không tải được hóa đơn của bàn: ' + err.message);
+        if (!silent) setError('Không tải được hóa đơn của bàn: ' + err.message);
         return;
       }
     }
-    if (shownTableId.current !== tableId) return; // the cashier has moved to another table
+    // The cashier has moved to another table, or something newer happened meanwhile
+    if (shownTableId.current !== tableId || request !== lastBillLoad.current) return;
     setCurrentOrder(order);
-    if (!order || order.id !== billId) setDiscountPercent(0);
+    if (order?.id !== billId) setDiscountPercent(0);
+    if (billId && order?.id !== billId) setGoneBillId(billId);
+    else setGoneBillId((gone) => (order?.id === gone ? null : gone)); // it came back
   };
 
   const switchTable = (tableId) => {
     setCurrentTableId(tableId);
     setCurrentOrder(null);
+    setGoneBillId(null);
     setCartItems([]);
     setDiscountPercent(0);
     setError('');
@@ -144,8 +166,9 @@ export default function OrderPosPage() {
   };
 
   const sentItems = currentOrder?.items || [];
+  const unservedItems = sentItems.filter(isUnserved);
   const newItemCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
-  const canPay = currentOrder && newItemCount === 0 && !loading;
+  const canPay = currentOrder && newItemCount === 0 && !loading && !changingItem;
   const subtotal =
     Number(currentOrder?.totalAmount || 0) + cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const discountAmount = (subtotal * discountPercent) / 100;
@@ -154,6 +177,7 @@ export default function OrderPosPage() {
   // Send / Save order to Kitchen
   const handleSaveOrder = async () => {
     if (cartItems.length === 0) return;
+    lastBillLoad.current++;
     setLoading(true);
     setError('');
 
@@ -161,8 +185,8 @@ export default function OrderPosPage() {
       // The server adds these dishes to the table's open bill, or opens a new one
       const savedOrder = await orderApi.createOrder({
         tableId: Number(currentTableId),
+        openOrderId: currentOrder?.id,
         orderType: 'DINE_IN',
-        serverName: 'Nhân viên POS',
         items: cartItems.map(({ menuItemId, quantity, note }) => ({ menuItemId, quantity, note })),
       });
       setCurrentOrder(savedOrder);
@@ -173,34 +197,41 @@ export default function OrderPosPage() {
     } catch (err) {
       setError(err.message || 'Lỗi khi lưu đơn');
       showToast(err.message || 'Lỗi khi lưu đơn', 'error');
-      loadActiveOrder(currentTableId, currentOrder?.id); // the order may have been saved even if the reply was lost
+      await loadActiveOrder(currentTableId, currentOrder?.id); // the order may have been saved even if the reply was lost
     } finally {
       setLoading(false);
     }
   };
 
   const handleNextStatus = async (item) => {
+    setChangingItem(true);
     try {
-      await orderApi.updateItemStatus(item.id, item.status === 'QUEUED' ? 'COOKING' : 'SERVED');
+      await orderApi.updateItemStatus(item.id, ITEM_STATUS[item.status].next, item.status);
     } catch (err) {
       showToast(err.message, 'error');
     }
-    loadActiveOrder(currentTableId, currentOrder?.id);
+    await loadActiveOrder(currentTableId, currentOrder?.id);
+    setChangingItem(false);
   };
 
   const handleCancelItem = async (quantity, reason) => {
+    setChangingItem(true);
+    let billClosed = false;
     try {
       const order = await orderApi.cancelItem(cancelingItem.id, { quantity, reason });
+      billClosed = order.status === 'CANCELLED';
       showToast(
-        order.status === 'CANCELLED' ? 'Đã hủy món cuối cùng, đơn được đóng và bàn về Trống' : 'Đã hủy món',
+        billClosed ? 'Đã hủy món cuối cùng, đơn được đóng' : 'Đã hủy món',
         'success'
       );
     } catch (err) {
       showToast(err.message, 'error');
     }
     setCancelingItem(null);
-    loadActiveOrder(currentTableId, currentOrder?.id);
     loadTables();
+    await loadActiveOrder(currentTableId, currentOrder?.id);
+    if (billClosed) setGoneBillId(null); // closed on purpose here, nothing to warn about
+    setChangingItem(false);
   };
 
   // Checkout handling
@@ -209,6 +240,7 @@ export default function OrderPosPage() {
       showToast('Vui lòng bấm [Gửi Bếp & Lưu] trước khi thanh toán!', 'error');
       return;
     }
+    lastBillLoad.current++;
     setLoading(true);
     setError('');
 
@@ -223,11 +255,14 @@ export default function OrderPosPage() {
       setPaidOrderInfo(paidOrder);
       setPaymentSuccess(true);
       setCurrentOrder(null);
+      setDiscountPercent(0);
+      setTableKept(null);
+      tableApi.getTableById(paidOrder.tableId).then((t) => setTableKept(t.status === 'OCCUPIED')).catch(() => {});
       showToast('Thanh toán đơn hàng thành công!', 'success');
     } catch (err) {
       setError(err.message || 'Thanh toán thất bại');
       showToast(err.message || 'Thanh toán thất bại', 'error');
-      loadActiveOrder(currentTableId, currentOrder?.id);
+      await loadActiveOrder(currentTableId, currentOrder?.id);
     } finally {
       setLoading(false);
     }
@@ -281,7 +316,15 @@ export default function OrderPosPage() {
           </div>
           <div>
             <h2 className="font-display text-2xl font-bold text-slate-900">Thanh Toán Hoàn Tất!</h2>
-            <p className="text-xs text-slate-500 mt-1">Bàn đã được giải phóng sang trạng thái Trống</p>
+            {tableKept ? (
+              <p className="no-print mt-2 px-3 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-semibold">
+                Bàn vẫn giữ Có khách vì còn món chưa ra. Khi khách đi, bấm Bàn Trống ở Sơ đồ bàn.
+              </p>
+            ) : (
+              <p className="no-print min-h-4 text-xs text-slate-500 mt-1">
+                {tableKept === false && 'Bàn đã được giải phóng sang trạng thái Trống'}
+              </p>
+            )}
           </div>
 
           <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2 text-left">
@@ -426,7 +469,7 @@ export default function OrderPosPage() {
 
               <select
                 value={currentTableId}
-                disabled={loading}
+                disabled={loading || changingItem}
                 onChange={(e) => {
                   const targetId = e.target.value;
                   if (cartItems.length > 0) {
@@ -488,9 +531,10 @@ export default function OrderPosPage() {
                                 type="button"
                                 // The same spot becomes the next step, so ignore the second half of a double click
                                 onClick={(e) => e.detail < 2 && handleNextStatus(item)}
+                                disabled={changingItem}
                                 className="min-h-8 px-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-[11px] font-bold whitespace-nowrap transition-colors"
                               >
-                                {status.next}
+                                {status.action}
                               </button>
                             )}
                             {item.status === 'QUEUED' && (
@@ -616,18 +660,47 @@ export default function OrderPosPage() {
                 </p>
               )}
 
+              {goneBillId && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2">
+                  <p>
+                    Hóa đơn của {selectedTableObj?.tableNumber || 'bàn này'} đã chuyển bàn, đã thu tiền hoặc đã hủy ở máy khác.
+                    Món gọi tiếp sẽ tính vào hóa đơn khác ở bàn này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setGoneBillId(null)}
+                    className="min-h-10 px-3 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 font-bold"
+                  >
+                    Vẫn gọi cho {selectedTableObj?.tableNumber || 'bàn này'}
+                  </button>
+                </div>
+              )}
+
+              {unservedItems.length > 0 && (
+                <p className="px-2.5 py-2 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                  <strong>Chưa ra:</strong>{' '}
+                  {unservedItems
+                    .map((i) => `${i.quantity}× ${i.menuItemName} (${ITEM_STATUS[i.status].label.toLowerCase()})`)
+                    .join(', ')}
+                  . Khách không đợi thì hủy món chờ nấu trước khi thu.
+                </p>
+              )}
+
               {/* Action Buttons */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={handleSaveOrder}
-                  disabled={loading || cartItems.length === 0}
+                  disabled={loading || Boolean(goneBillId) || cartItems.length === 0}
                   className="py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-600/20 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" /> Gửi Bếp & Lưu
                 </button>
 
                 <button
-                  onClick={() => setIsQrModalOpen(true)}
+                  onClick={() => {
+                    lastBillLoad.current++;
+                    setIsQrModalOpen(true);
+                  }}
                   disabled={!canPay}
                   className="py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >

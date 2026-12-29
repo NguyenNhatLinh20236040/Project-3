@@ -60,10 +60,15 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)) // for H2 console
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                // Answer here: the default forwards to /error, which has no signed-in user and turns 403 into 401
+                .accessDeniedHandler((request, response, denied) -> {
+                    response.setStatus(HttpStatus.FORBIDDEN.value());
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"message\":\"Tài khoản của bạn không có quyền làm việc này\"}");
+                }))
             .authorizeHttpRequests(auth -> auth
                 // Public authentication & Swagger & H2
-                .requestMatchers(HttpMethod.POST, "/api/auth/register").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
@@ -78,14 +83,17 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/reservations/lookup").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/orders/customer").permitAll()
 
-                // Staff + Admin Workspace operations (POS, Table status, Reservations, Quick stock toggle)
+                // Staff + Admin Workspace operations (POS, Table status, Reservations)
                 .requestMatchers(HttpMethod.GET, "/api/reservations", "/api/reservations/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/reservations/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tables/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
-                .requestMatchers(HttpMethod.PATCH, "/api/menu/*/toggle-availability").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/orders/table/*/active", "/api/orders/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
-                .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status", "/api/orders/items/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/*/move", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
+
+                // Kitchen screen and dish progress: kitchen, staff and admin
+                .requestMatchers("/api/kitchen/**").hasAnyAuthority("ROLE_KITCHEN", "ROLE_STAFF", "ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/orders/items/*/status").hasAnyAuthority("ROLE_KITCHEN", "ROLE_STAFF", "ROLE_ADMIN")
 
                 // Admin-only management & analytics endpoints
                 .requestMatchers("/api/**").hasAuthority("ROLE_ADMIN")

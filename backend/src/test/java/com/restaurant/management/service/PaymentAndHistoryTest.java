@@ -56,7 +56,6 @@ public class PaymentAndHistoryTest {
         CreateOrderRequest request = CreateOrderRequest.builder()
                 .tableId(table.getId())
                 .orderType(Order.OrderType.DINE_IN)
-                .serverName("Cashier Jane")
                 .items(List.of(
                         AddOrderItemRequest.builder()
                                 .menuItemId(item.getId())
@@ -65,7 +64,7 @@ public class PaymentAndHistoryTest {
                 ))
                 .build();
 
-        OrderDto order = orderService.createOrder(request);
+        OrderDto order = orderService.createOrder(request, "staff");
 
         // Perform checkout
         CheckoutRequest checkoutRequest = CheckoutRequest.builder()
@@ -74,7 +73,7 @@ public class PaymentAndHistoryTest {
                 .note("Paid via VietQR")
                 .build();
 
-        OrderDto paid = orderService.checkout(order.getId(), checkoutRequest);
+        OrderDto paid = orderService.checkout(order.getId(), checkoutRequest, "staff");
         assertThat(paid.getStatus()).isEqualTo(Order.OrderStatus.PAID);
 
         // Verify Payment record
@@ -112,16 +111,16 @@ public class PaymentAndHistoryTest {
                 .items(List.of(AddOrderItemRequest.builder().menuItemId(item.getId()).quantity(1).build()))
                 .build();
 
-        OrderDto order = orderService.createOrder(request);
+        OrderDto order = orderService.createOrder(request, "staff");
 
         CheckoutRequest checkoutRequest = CheckoutRequest.builder()
                 .paymentMethod(Order.PaymentMethod.CASH)
                 .build();
 
-        orderService.checkout(order.getId(), checkoutRequest);
+        orderService.checkout(order.getId(), checkoutRequest, "staff");
 
         // Repeated checkout
-        assertThatThrownBy(() -> orderService.checkout(order.getId(), checkoutRequest))
+        assertThatThrownBy(() -> orderService.checkout(order.getId(), checkoutRequest, "staff"))
                 .isInstanceOf(BadRequestException.class);
 
         List<Payment> payments = paymentRepository.findByOrderId(order.getId());
@@ -141,11 +140,11 @@ public class PaymentAndHistoryTest {
                 .items(List.of(AddOrderItemRequest.builder().menuItemId(item.getId()).quantity(1).build()))
                 .build();
 
-        OrderDto order = orderService.createOrder(request);
+        OrderDto order = orderService.createOrder(request, "staff");
         Long orderItemId = order.getItems().get(0).getId();
 
         // Update order status: PENDING -> PREPARING
-        orderService.updateOrderStatus(order.getId(), Order.OrderStatus.PREPARING);
+        orderService.updateOrderStatus(order.getId(), Order.OrderStatus.PREPARING, "staff");
 
         List<OrderStatusHistory> histories = orderStatusHistoryRepository.findByOrderIdOrderByOccurredAtAsc(order.getId());
         assertThat(histories).isNotEmpty();
@@ -154,7 +153,7 @@ public class PaymentAndHistoryTest {
         assertThat(orderHistory.getToStatus()).isEqualTo("PREPARING");
 
         // Update item status: QUEUED -> COOKING
-        orderService.updateOrderItemStatus(orderItemId, OrderItem.ItemStatus.COOKING, "Bếp");
+        orderService.updateOrderItemStatus(orderItemId, OrderItem.ItemStatus.COOKING, null, "Bếp");
 
         List<OrderItemStatusHistory> itemHistories = orderItemStatusHistoryRepository.findByOrderItemIdOrderByOccurredAtAsc(orderItemId);
         assertThat(itemHistories).isNotEmpty();

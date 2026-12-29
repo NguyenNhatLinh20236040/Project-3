@@ -65,9 +65,9 @@ Chỉ đưa Redis vào khi có nhu cầu cụ thể như cache menu/trạng thá
 
 Chỉ đưa RabbitMQ hoặc Kafka vào khi cần xử lý bất đồng bộ, retry, decoupling hoặc event history. Không mặc định dùng cả hai. Việc chọn công nghệ phải dựa trên use case và năng lực giải thích khi bảo vệ.
 
-## 6. Kitchen workflow target
+## 6. Kitchen workflow
 
-Kitchen Display có thể nằm trong cùng Spring Boot app:
+Màn hình bếp (`/kitchen`) nằm trong cùng Spring Boot app, đọc `order_items` qua `GET /api/kitchen/items` và tải lại mỗi 5 giây:
 
 ```text
 Order/Item persisted
@@ -76,7 +76,7 @@ Kitchen query/API
         ↓
 Kitchen Display
         ↓
-Staff updates item status
+Bếp hoặc nhân viên đổi trạng thái món qua OrderService
 ```
 
 Sau này, nếu cần asynchronous workflow, message broker có thể đứng giữa bước persist và kitchen processing. Thuật toán scheduling vẫn là logic ứng dụng riêng, không phải chức năng của broker.
@@ -85,6 +85,8 @@ Sau này, nếu cần asynchronous workflow, message broker có thể đứng gi
 
 - [SecurityConfig.java](../backend/src/main/java/com/restaurant/management/config/SecurityConfig.java) chặn mọi `/api/**` không nằm trong danh sách công khai; chi tiết xem [ROLE_AND_ACCESS_MATRIX.md](ROLE_AND_ACCESS_MATRIX.md).
 - Khóa ký JWT không nằm trong code. Không đặt `APP_JWT_SECRET` thì mỗi lần chạy backend sinh một khóa mới.
+- Token mang dấu của mật khẩu (`pwd`, một phần SHA-256 của mã băm). Đổi mật khẩu hoặc khóa tài khoản thì phiên cũ mất quyền ngay, không cần lưu phiên ở server.
+- Chưa giới hạn số lần đăng nhập sai và chưa chặn mật khẩu phổ biến.
 - H2 console chỉ trả lời máy đang chạy backend.
 - CORS cho phép mọi origin và mật khẩu MySQL mẫu trong `application-mysql.properties` chỉ phù hợp local/demo.
 - Lỗi 500 còn trả nguyên nội dung lỗi kỹ thuật cho client.

@@ -93,7 +93,8 @@ export default function TableManagement() {
         tableNumber: formData.tableNumber,
         capacity: Number(formData.capacity),
         zone: formData.zone,
-        status: formData.status,
+        // Unchanged is not sent, so saving an old form does not free a table that guests have taken since
+        status: editingTable?.status === formData.status ? null : formData.status,
         notes: formData.notes,
       };
 

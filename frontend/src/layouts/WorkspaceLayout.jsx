@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/common/BrandLogo';
+import { workspaceHome } from '../utils/workspaceHome';
 import {
   Grid,
   Utensils,
@@ -14,6 +15,8 @@ import {
   LogOut,
   ShieldCheck,
   UserCheck,
+  ChefHat,
+  UsersRound,
   Menu,
   X,
 } from 'lucide-react';
@@ -24,21 +27,27 @@ const POS_NAV_ITEMS = [
   { to: '/pos/reservations', label: 'Lịch Đặt Bàn', icon: Calendar },
 ];
 
+const KITCHEN_NAV_ITEM = { to: '/kitchen', label: 'Màn Hình Bếp', icon: ChefHat };
+
 const ADMIN_NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Dashboard Thống Kê', icon: LayoutDashboard },
   { to: '/admin/menu', label: 'Quản Lý Thực Đơn', icon: BookOpen },
   { to: '/admin/tables', label: 'Cấu Hình Bàn Ăn', icon: Layers },
   { to: '/admin/orders', label: 'Lịch Sử Hóa Đơn', icon: FileText },
+  { to: '/admin/users', label: 'Tài Khoản Nhân Viên', icon: UsersRound },
 ];
 
 export default function WorkspaceLayout() {
   const { user, logout, isAdmin } = useAuth();
+  const isKitchen = user?.role === 'ROLE_KITCHEN';
+  const operationItems = isKitchen ? [KITCHEN_NAV_ITEM] : [...POS_NAV_ITEMS, KITCHEN_NAV_ITEM];
+  const subtitle = isAdmin ? 'Quản Trị & POS' : isKitchen ? 'Bếp' : 'POS Vận Hành';
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isConfirmLogoutOpen, setIsConfirmLogoutOpen] = useState(false);
 
-  const homePath = isAdmin ? '/admin/dashboard' : '/pos/tables';
+  const homePath = workspaceHome(user?.role);
 
   useEffect(() => {
     if (!isMobileSidebarOpen && !isConfirmLogoutOpen) return;
@@ -79,7 +88,7 @@ export default function WorkspaceLayout() {
             to={homePath}
             size="sm"
             showText={true}
-            subtitle={isAdmin ? 'Quản Trị & POS' : 'POS Vận Hành'}
+            subtitle={subtitle}
             theme="dark"
           />
           <button
@@ -96,10 +105,10 @@ export default function WorkspaceLayout() {
         <nav aria-label="Điều hướng nội bộ" className="flex-1 px-3 py-5 space-y-6 overflow-y-auto">
           <div>
             <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Vận Hành Ca (POS)
+              {isKitchen ? 'Nhà Bếp' : 'Vận Hành Ca (POS)'}
             </p>
             <div className="space-y-1">
-              {POS_NAV_ITEMS.map((item) => {
+              {operationItems.map((item) => {
                 const Icon = item.icon;
                 const active = isItemActive(item.to);
                 return (
@@ -180,6 +189,11 @@ export default function WorkspaceLayout() {
                       <ShieldCheck className="w-3.5 h-3.5 text-purple-400 shrink-0" aria-hidden="true" />
                       Quản lý (Admin)
                     </>
+                  ) : isKitchen ? (
+                    <>
+                      <ChefHat className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                      Nhân viên bếp
+                    </>
                   ) : (
                     <>
                       <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" aria-hidden="true" />
@@ -219,7 +233,7 @@ export default function WorkspaceLayout() {
             to={homePath}
             size="sm"
             showText={true}
-            subtitle={isAdmin ? 'Quản Trị & POS' : 'POS Vận Hành'}
+            subtitle={subtitle}
             theme="dark"
           />
         </div>
