@@ -86,6 +86,7 @@ public class OrderItem {
     public enum ItemStatus {
         QUEUED,
         COOKING,
+        READY,
         SERVED,
         CANCELLED
     }

@@ -110,7 +110,7 @@ class TableBillingTest {
 
         assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.PAID))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("thu tiền");
-        orderService.updateOrderItemStatus(bill.getItems().get(0).getId(), OrderItem.ItemStatus.COOKING, "staff");
+        orderService.updateOrderItemStatus(bill.getItems().get(0).getId(), OrderItem.ItemStatus.COOKING, null, "staff");
         assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.CANCELLED))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("đang nấu");
         orderService.checkout(bill.getId(), pay());
@@ -206,12 +206,12 @@ class TableBillingTest {
 
         assertThatThrownBy(() -> orderService.cancelOrderItem(item, cancel(3, "Nhầm"), "staff"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("chỉ còn 2 phần");
-        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.COOKING, "staff");
+        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.COOKING, null, "staff");
         assertThatThrownBy(() -> orderService.cancelOrderItem(item, cancel(1, "Nhầm"), "staff"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("chờ nấu");
         Long gone = orderService.createOrder(order(drink, 1)).getItems().get(2).getId();
         orderService.cancelOrderItem(gone, cancel(1, "Nhầm"), "staff");
-        assertThatThrownBy(() -> orderService.updateOrderItemStatus(gone, OrderItem.ItemStatus.COOKING, "staff"))
+        assertThatThrownBy(() -> orderService.updateOrderItemStatus(gone, OrderItem.ItemStatus.COOKING, null, "staff"))
                 .isInstanceOf(BadRequestException.class);
         orderService.checkout(bill.getId(), pay());
         assertThatThrownBy(() -> orderService.cancelOrderItem(waiting, cancel(1, "Nhầm"), "staff"))
@@ -244,17 +244,105 @@ class TableBillingTest {
     }
 
     @Test
-    @DisplayName("Trạng thái món chỉ tiến từng bước")
+    @DisplayName("Món đi từng bước, hoàn tác được một bước trước khi ra món")
     @Transactional
-    void dishStatusOnlyMovesForwardOneStep() {
+    void dishMovesOneStepAndCanStepBackBeforeServed() {
         Long item = orderService.createOrder(order(dish, 1)).getItems().get(0).getId();
 
-        assertThatThrownBy(() -> orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.SERVED, "staff"))
+        assertRejected(item, OrderItem.ItemStatus.READY);
+        move(item, OrderItem.ItemStatus.COOKING);
+        assertRejected(item, OrderItem.ItemStatus.COOKING); // máy thứ hai bấm trễ
+        assertRejected(item, OrderItem.ItemStatus.SERVED);
+        move(item, OrderItem.ItemStatus.QUEUED);
+        assertThat(lastHistory(item).getReason()).isEqualTo("Hoàn tác");
+        assertThat(lastHistory(item).getActor()).isEqualTo("bep");
+        move(item, OrderItem.ItemStatus.COOKING);
+        move(item, OrderItem.ItemStatus.READY);
+        move(item, OrderItem.ItemStatus.COOKING);
+        move(item, OrderItem.ItemStatus.READY);
+        move(item, OrderItem.ItemStatus.SERVED);
+        assertRejected(item, OrderItem.ItemStatus.READY);
+    }
+
+    @Test
+    @DisplayName("Máy hiển thị cũ bấm nút thì bị từ chối, không biến thành hoàn tác")
+    @Transactional
+    void staleScreenDoesNotUndoSomeoneElsesWork() {
+        Long item = orderService.createOrder(order(dish, 1)).getItems().get(0).getId();
+        move(item, OrderItem.ItemStatus.COOKING, OrderItem.ItemStatus.READY);
+
+        assertThatThrownBy(() -> orderService.updateOrderItemStatus(
+                item, OrderItem.ItemStatus.COOKING, OrderItem.ItemStatus.QUEUED, "bep"))
                 .isInstanceOf(BadRequestException.class);
-        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.COOKING, "staff");
-        assertThatThrownBy(() -> orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.QUEUED, "staff"))
+        assertThat(lastHistory(item).getToStatus()).isEqualTo("READY");
+    }
+
+    @Test
+    @DisplayName("Đơn có món chờ bưng thì không hủy cả đơn được")
+    @Transactional
+    void billWithAReadyDishCannotBeCancelled() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        move(bill.getItems().get(0).getId(), OrderItem.ItemStatus.COOKING, OrderItem.ItemStatus.READY);
+
+        assertThatThrownBy(() -> orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.CANCELLED))
                 .isInstanceOf(BadRequestException.class);
-        orderService.updateOrderItemStatus(item, OrderItem.ItemStatus.SERVED, "staff");
+    }
+
+    @Test
+    @DisplayName("Thu tiền khi còn món chưa ra thì bàn vẫn Có khách, nhân viên tự trả bàn khi khách đi")
+    @Transactional
+    void payingWithFoodPendingKeepsTheTableOccupied() {
+        List<List<OrderItem.ItemStatus>> unserved = List.of(List.of(),
+                List.of(OrderItem.ItemStatus.COOKING),
+                List.of(OrderItem.ItemStatus.COOKING, OrderItem.ItemStatus.READY));
+        for (List<OrderItem.ItemStatus> steps : unserved) {
+            table = newTable();
+            OrderDto bill = orderService.createOrder(order(dish, 1));
+            move(bill.getItems().get(0).getId(), steps.toArray(new OrderItem.ItemStatus[0]));
+
+            assertThat(orderService.checkout(bill.getId(), pay()).getStatus()).isEqualTo(Order.OrderStatus.PAID);
+            assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+            tableService.updateTableStatus(table.getId(), RestaurantTable.TableStatus.AVAILABLE);
+            assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+        }
+    }
+
+    @Test
+    @DisplayName("Món đã ra hết thì thu tiền xong bàn về Trống, món đã hủy không tính")
+    @Transactional
+    void payingAfterEverythingIsServedFreesTheTable() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        Long cancelled = orderService.createOrder(order(drink, 1)).getItems().get(1).getId();
+        orderService.cancelOrderItem(cancelled, cancel(1, "Khách đổi ý"), "staff");
+        serve(bill.getItems().get(0).getId());
+
+        orderService.checkout(bill.getId(), pay());
+
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Trạng thái đơn đi theo tiến độ của các món")
+    @Transactional
+    void billProgressFollowsItsDishes() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        Long first = bill.getItems().get(0).getId();
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.PENDING);
+
+        move(first, OrderItem.ItemStatus.COOKING);
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.PREPARING);
+        move(first, OrderItem.ItemStatus.READY, OrderItem.ItemStatus.SERVED);
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.SERVED);
+
+        Long second = orderService.createOrder(order(drink, 1)).getItems().get(1).getId();
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.PREPARING);
+        orderService.cancelOrderItem(second, cancel(1, "Khách đổi ý"), "staff");
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.SERVED);
+
+        Long third = orderService.createOrder(order(drink, 1)).getItems().get(1).getId();
+        orderService.checkout(bill.getId(), pay());
+        serve(third);
+        assertThat(billStatus(bill)).isEqualTo(Order.OrderStatus.PAID);
     }
 
     @Test
@@ -334,6 +422,24 @@ class TableBillingTest {
 
     private CancelOrderItemRequest cancel(int quantity, String reason) {
         return CancelOrderItemRequest.builder().quantity(quantity).reason(reason).build();
+    }
+
+    private void move(Long item, OrderItem.ItemStatus... steps) {
+        for (OrderItem.ItemStatus step : steps) {
+            orderService.updateOrderItemStatus(item, step, null, "bep");
+        }
+    }
+
+    private void serve(Long item) {
+        move(item, OrderItem.ItemStatus.COOKING, OrderItem.ItemStatus.READY, OrderItem.ItemStatus.SERVED);
+    }
+
+    private void assertRejected(Long item, OrderItem.ItemStatus step) {
+        assertThatThrownBy(() -> move(item, step)).isInstanceOf(BadRequestException.class);
+    }
+
+    private Order.OrderStatus billStatus(OrderDto bill) {
+        return orderService.getOrderById(bill.getId()).getStatus();
     }
 
     private OrderItemStatusHistory lastHistory(Long itemId) {

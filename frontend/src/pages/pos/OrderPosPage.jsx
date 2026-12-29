@@ -25,8 +25,9 @@ import {
 } from 'lucide-react';
 
 const ITEM_STATUS = {
-  QUEUED: { label: 'Chờ nấu', next: 'Bắt đầu nấu', chip: 'bg-amber-100 text-amber-800' },
-  COOKING: { label: 'Đang nấu', next: 'Ra món', chip: 'bg-blue-100 text-blue-800' },
+  QUEUED: { label: 'Chờ nấu', next: 'COOKING', action: 'Bắt đầu nấu', chip: 'bg-amber-100 text-amber-800' },
+  COOKING: { label: 'Đang nấu', next: 'READY', action: 'Nấu xong', chip: 'bg-blue-100 text-blue-800' },
+  READY: { label: 'Chờ bưng', next: 'SERVED', action: 'Đã ra món', chip: 'bg-violet-100 text-violet-800' },
   SERVED: { label: 'Đã ra món', chip: 'bg-emerald-100 text-emerald-800' },
 };
 
@@ -181,7 +182,7 @@ export default function OrderPosPage() {
 
   const handleNextStatus = async (item) => {
     try {
-      await orderApi.updateItemStatus(item.id, item.status === 'QUEUED' ? 'COOKING' : 'SERVED');
+      await orderApi.updateItemStatus(item.id, ITEM_STATUS[item.status].next, item.status);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -490,7 +491,7 @@ export default function OrderPosPage() {
                                 onClick={(e) => e.detail < 2 && handleNextStatus(item)}
                                 className="min-h-8 px-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-[11px] font-bold whitespace-nowrap transition-colors"
                               >
-                                {status.next}
+                                {status.action}
                               </button>
                             )}
                             {item.status === 'QUEUED' && (

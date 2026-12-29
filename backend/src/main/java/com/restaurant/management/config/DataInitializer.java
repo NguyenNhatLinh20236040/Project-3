@@ -52,7 +52,17 @@ public class DataInitializer implements CommandLineRunner {
                 .active(true)
                 .build();
 
-        userRepository.saveAll(List.of(admin, staff));
+        User kitchen = User.builder()
+                .username("kitchen")
+                .password(passwordEncoder.encode("123456"))
+                .fullName("Bếp Trưởng")
+                .role(Role.ROLE_KITCHEN)
+                .email("kitchen@restaurant.vn")
+                .phone("0966666666")
+                .active(true)
+                .build();
+
+        userRepository.saveAll(List.of(admin, staff, kitchen));
 
         // 2. Seed Categories
         Category khaiVi = Category.builder().name("Món Khai Vị").description("Các món nhẹ mở đầu bữa tiệc").icon("Salad").build();
