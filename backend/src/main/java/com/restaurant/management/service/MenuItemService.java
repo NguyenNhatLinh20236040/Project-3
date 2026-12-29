@@ -90,6 +90,15 @@ public class MenuItemService {
         return toDto(menuItemRepository.save(item));
     }
 
+    /** Says which state is wanted, so two people reporting the same dish do not cancel each other out. */
+    @Transactional
+    public MenuItemDto setAvailability(Long id, boolean available) {
+        MenuItem item = menuItemRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món ăn với ID: " + id));
+        item.setIsAvailable(available);
+        return toDto(menuItemRepository.save(item));
+    }
+
     private MenuItemDto toDto(MenuItem item) {
         return MenuItemDto.builder()
                 .id(item.getId())

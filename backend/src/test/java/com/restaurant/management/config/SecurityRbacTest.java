@@ -236,6 +236,21 @@ class SecurityRbacTest {
         }
     }
 
+    @Test
+    void kitchenScreenIsForInternalRolesOnly() throws Exception {
+        mockMvc.perform(get("/api/kitchen/items")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/kitchen/items").with(role("ROLE_CUSTOMER"))).andExpect(status().isForbidden());
+        for (String allowed : new String[]{"ROLE_KITCHEN", "ROLE_STAFF", "ROLE_ADMIN"}) {
+            mockMvc.perform(get("/api/kitchen/items").with(role(allowed))).andExpect(status().isOk());
+        }
+
+        Long menuItem = menuItemRepository.findAll().get(0).getId();
+        mockMvc.perform(patch("/api/kitchen/menu-items/" + menuItem + "/availability").param("available", "false")
+                        .with(role("ROLE_KITCHEN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isAvailable").value(false));
+    }
+
     private static UserRequestPostProcessor role(String role) {
         return user("nguoi-thu").authorities(new SimpleGrantedAuthority(role));
     }
