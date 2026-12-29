@@ -9,7 +9,7 @@ Domain model hiện tại được đối chiếu trực tiếp từ các entity
 ## 2. Các thực thể cốt lõi (Current Entities)
 
 ### User
-Đại diện tài khoản nội bộ và phân quyền: username, password (BCrypt), họ tên, thông tin liên hệ, Role (`ROLE_ADMIN`, `ROLE_STAFF`, `ROLE_CUSTOMER`) và trạng thái hoạt động.
+Đại diện tài khoản nội bộ và phân quyền: username, password (BCrypt), họ tên, thông tin liên hệ, Role (`ROLE_ADMIN`, `ROLE_STAFF`, `ROLE_KITCHEN`, `ROLE_CUSTOMER`) và trạng thái hoạt động.
 
 ### Category & MenuItem
 - **Category**: Nhóm phân loại thực đơn.
@@ -36,7 +36,7 @@ Lưu vết biến động trạng thái append-only cho Order và OrderItem (t�
 
 ### KitchenTicket & KitchenTicketItem
 - **KitchenTicket**: Vé bếp đại diện cho lượt gửi chế biến của đơn hàng.
-- **KitchenTicketItem**: Từng dòng món gửi vào bếp liên kết 1-1 với `OrderItem`, hỗ trợ quản lý hàng đợi chế biến theo thời gian (`queued_at`) và trạng thái (`QUEUED`, `COOKING`, `READY`, `CANCELLED`).
+- **KitchenTicketItem**: Từng dòng món gửi vào bếp liên kết 1-1 với `OrderItem`, hỗ trợ quản lý hàng đợi chế biến theo thời gian (`queued_at`) và trạng thái (`QUEUED`, `COOKING`, `READY`, `CANCELLED`). Màn hình bếp hiện đọc thẳng `OrderItem`; hai bảng phiếu bếp để dành cho bài toán điều phối món.
 
 ## 3. Sơ đồ quan hệ tổng quan
 

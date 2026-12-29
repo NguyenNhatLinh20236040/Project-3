@@ -68,7 +68,9 @@ PREPARING → CANCELLED  (chỉ theo rule/quyền phù hợp)
 SERVED → PAID
 ```
 
-**Đang áp dụng:** backend không cho đổi trạng thái đơn đã `PAID` hoặc `CANCELLED`, chỉ chuyển sang `PAID` qua bước thu tiền, và không cho hủy cả đơn khi có món `COOKING` hoặc `SERVED`.
+**Đang áp dụng:** backend không cho đổi trạng thái đơn đã `PAID` hoặc `CANCELLED`, chỉ chuyển sang `PAID` qua bước thu tiền, và không cho hủy cả đơn khi có món `COOKING`, `READY` hoặc `SERVED`.
+
+Trạng thái đơn chưa trả đi theo các món còn lại (không tính món đã hủy): chưa món nào bắt đầu thì `PENDING`, mọi món đã ra thì `SERVED`, còn lại là `PREPARING`. Gọi thêm món sau khi đã ra hết thì đơn quay về `PREPARING`.
 
 `PAID` và `CANCELLED` là terminal trong phiên bản cơ bản. Không chuyển ngược order đã đóng nếu không có flow điều chỉnh/hoàn tiền riêng.
 
@@ -78,17 +80,20 @@ Lưu ý: Order có thể chứa item ở các tiến độ khác nhau, do đó t
 
 ### Current states
 
-`QUEUED`, `COOKING`, `SERVED`, `CANCELLED`.
+`QUEUED`, `COOKING`, `READY` (nấu xong, chờ bưng), `SERVED`, `CANCELLED`.
 
 ### Đang áp dụng
 
 ```text
 QUEUED → COOKING
 QUEUED → CANCELLED       (hủy hết số phần, bắt buộc ghi lý do)
-COOKING → SERVED
+COOKING → READY
+READY → SERVED
+READY → COOKING          (hoàn tác)
+COOKING → QUEUED         (hoàn tác, chỉ bếp và admin)
 ```
 
-Backend từ chối mọi bước khác, kể cả nhảy từ `QUEUED` sang `SERVED` hoặc quay ngược. Hủy một phần số lượng thì món vẫn ở `QUEUED` và lịch sử ghi "Giảm từ X còn Y". `SERVED` và `CANCELLED` là trạng thái kết thúc. Khi mọi món của đơn đều `CANCELLED`, đơn chuyển sang `CANCELLED`.
+Backend từ chối mọi bước khác, kể cả nhảy từ `QUEUED` sang `SERVED`. Màn hình gửi kèm trạng thái đang hiện (`from`); trạng thái thật đã khác thì bị từ chối, để máy hiển thị cũ không vô tình hoàn tác việc của người khác. Nhân viên phục vụ không đưa được món về `QUEUED`, vì món `QUEUED` hủy được khỏi hóa đơn. Hủy một phần số lượng thì món vẫn ở `QUEUED` và lịch sử ghi "Giảm từ X còn Y". `SERVED` và `CANCELLED` là trạng thái kết thúc. Khi mọi món của đơn đều `CANCELLED`, đơn chuyển sang `CANCELLED`.
 
 ### Target transitions
 
@@ -96,7 +101,7 @@ Backend từ chối mọi bước khác, kể cả nhảy từ `QUEUED` sang `SE
 COOKING → FAILED/REMAKE  (nếu nghiệp vụ cần)
 ```
 
-Hiện entity chưa có `FAILED` hoặc `READY`. Nếu cần các trạng thái đó, phải cập nhật cả domain, API, UI và báo cáo; không chỉ đổi enum.
+Hiện entity chưa có `FAILED`. Nếu cần trạng thái đó, phải cập nhật cả domain, API, UI và báo cáo; không chỉ đổi enum.
 
 ## 6. Transition guard
 
@@ -121,6 +126,7 @@ Mỗi transition cần kiểm tra:
 - Giải phóng bàn khi order bị hủy.
 - Hai nhân viên cùng nhận một bàn.
 - Món bị chuyển thẳng từ queued sang served.
+- Thu tiền khi còn món chưa ra: đơn `PAID` nhưng bàn vẫn `OCCUPIED`.
 - Client gửi status không thuộc enum.
 
 Các rule cuối cùng cần được cập nhật sau khảo sát nhà hàng.

@@ -71,14 +71,19 @@ Không nên xem việc reservation được xác nhận là đồng nghĩa với
 
 ## 5. Xử lý ở bếp
 
-### Luồng Project 3
+### Đang áp dụng (trang `/kitchen`)
 
-1. Kitchen Staff xem các món đang chờ.
-2. Bếp nhận món và chuyển sang đang chế biến.
-3. Khi hoàn thành, bếp chuyển món sang sẵn sàng.
-4. Staff nhận thông báo và phục vụ món.
-5. Món chuyển sang đã phục vụ.
-6. Order được cập nhật theo trạng thái các món và chính sách nghiệp vụ.
+1. Bếp thấy các món "Chờ nấu", món chờ lâu nhất ở trên. Có thể xếp theo bàn và ẩn danh mục không thuộc bếp, như đồ uống [1][2].
+2. Bếp bấm "Bắt đầu nấu", rồi "Nấu xong". Món sang "Chờ bưng" [2].
+3. Nhân viên thấy món "Chờ bưng" trên POS và trên cùng trang bếp, bưng ra rồi bấm "Đã ra món". Bếp cũng bấm được bước này [2][3].
+4. Bấm nhầm thì hoàn tác một bước [4][5]. Chỉ bếp và admin đưa được món về "Chờ nấu".
+5. Món báo "Trễ" khi thời gian từ lúc gọi vượt thời gian chế biến của món cộng 10 phút xếp hàng. Mốc 10 phút là lựa chọn của dự án.
+6. Món bị hủy hẳn còn hiện gạch ngang 5 phút kèm người hủy và lý do.
+7. Bếp báo hết món hoặc mở bán lại ngay trên trang này [2]. Món đang đợi không tự hủy, hệ thống nêu các bàn cần báo khách.
+
+Màn hình tải lại mỗi 5 giây. Mỗi lần chuyển cả dòng món, chưa tách từng phần.
+
+**Nguồn:** [1] [VTOS nghề Phục vụ nhà hàng](https://images.vietnamtourism.gov.vn/vn/dmdocuments/VTOS2013FoodandBeverageServiceVN.pdf), đơn vị FBS1.4, tr. 33 (chuyển món cho bếp, đồ uống cho bộ phận pha chế). [2] [KiotViet: Màn hình bếp](https://www.kiotviet.vn/huong-dan-su-dung-kiotviet/fnb-che-bien/man-hinh-bep/). [3] [CUKCUK: Trả món đã chế biến xong](https://helpv2.cukcuk.vn/vi/kb/xem_danh_sach_mon_da_che_bien_xong_de_tra_mon). [4] [Oracle Simphony KDS](https://docs.oracle.com/cd/F32325_01/doc.192/f32331.pdf). [5] [Toast: Recall và unfulfill](https://doc.toasttab.com/doc/platformguide/adminRedisplayingTickets.html). Nguồn 2–5 là tài liệu hãng phần mềm, chưa thay được khảo sát nhà hàng thật.
 
 ### Hướng nâng cao
 
@@ -91,7 +96,7 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 - Mỗi bàn có một hóa đơn đang mở. Khách hoặc nhân viên gọi thêm thì món vào thẳng hóa đơn đó.
 - Món chưa gửi bếp: nhân viên sửa số lượng, ghi chú hoặc bỏ món ngay trên POS.
 - Món "Chờ nấu": nhân viên và admin hủy hẳn hoặc giảm số phần, bắt buộc ghi lý do. Lịch sử lưu người hủy, thời điểm và lý do.
-- Món "Đang nấu" hoặc "Đã ra món": không hủy được.
+- Món "Đang nấu", "Chờ bưng" hoặc "Đã ra món": không hủy được.
 - Hủy hết món thì đơn bị hủy và bàn về Trống.
 - Còn món chưa gửi bếp thì POS khóa thu tiền. Hóa đơn thay đổi đúng lúc thu tiền thì hệ thống từ chối và tải lại số mới.
 
@@ -111,6 +116,8 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 5. Order chuyển `PAID`.
 6. Ghi nhận thời điểm và người thanh toán.
 7. Table chuyển về trạng thái có thể phục vụ khách mới.
+
+**Khách trả tiền khi món chưa ra hết:** vẫn thu được, POS nêu tên từng món chưa ra. Món ở lại màn hình bếp với nhãn "Đã thanh toán" (tối đa 3 giờ), bàn giữ "Có khách" đến khi nhân viên bấm Bàn Trống. Món đã trả tiền không hủy hay hoàn tiền trong hệ thống được.
 
 VietQR hiện chỉ được mô tả là phương thức hiển thị/chọn thanh toán. Gateway callback, đối soát và hoàn tiền là phạm vi cần xác minh sau.
 
