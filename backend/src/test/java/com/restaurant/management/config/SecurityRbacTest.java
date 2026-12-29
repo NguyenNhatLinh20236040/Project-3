@@ -259,11 +259,11 @@ class SecurityRbacTest {
 
     @Test
     void onlyStaffAndAdminMoveABill() throws Exception {
-        mockMvc.perform(post("/api/orders/1/move").param("tableId", "2")).andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/orders/1/move").param("tableId", "2").with(role("ROLE_KITCHEN"))).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/orders/1/move").param("fromTableId", "1").param("tableId", "2")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/orders/1/move").param("fromTableId", "1").param("tableId", "2").with(role("ROLE_KITCHEN"))).andExpect(status().isForbidden());
         // Past the permission check: this order simply does not exist
         for (String allowed : new String[]{"ROLE_STAFF", "ROLE_ADMIN"}) {
-            mockMvc.perform(post("/api/orders/999999/move").param("tableId", "2").with(role(allowed))).andExpect(status().isNotFound());
+            mockMvc.perform(post("/api/orders/999999/move").param("fromTableId", "1").param("tableId", "2").with(role(allowed))).andExpect(status().isNotFound());
         }
     }
 

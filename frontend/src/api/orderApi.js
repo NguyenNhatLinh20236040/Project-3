@@ -9,6 +9,7 @@ export const orderApi = {
   updateOrderStatus: (orderId, status) => axiosClient.patch(`/orders/${orderId}/status`, null, { params: { status } }),
   updateItemStatus: (itemId, status, from) => axiosClient.patch(`/orders/items/${itemId}/status`, null, { params: { status, from } }),
   cancelItem: (itemId, data) => axiosClient.post(`/orders/items/${itemId}/cancel`, data),
-  moveOrder: (orderId, tableId) => axiosClient.post(`/orders/${orderId}/move`, null, { params: { tableId } }),
+  moveOrder: (orderId, fromTableId, tableId) =>
+    axiosClient.post(`/orders/${orderId}/move`, null, { params: { fromTableId, tableId } }),
   checkout: (orderId, checkoutData) => axiosClient.post(`/orders/${orderId}/checkout`, checkoutData),
 };

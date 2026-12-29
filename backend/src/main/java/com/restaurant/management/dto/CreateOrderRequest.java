@@ -19,7 +19,7 @@ import java.util.List;
 public class CreateOrderRequest {
     private Long tableId;
     private Long diningSessionId;
-    /** The bill the POS is showing for this table, null when it shows none. */
+    /** The bill the POS is showing for this table. Null skips the check: dishes join whatever bill is open. */
     private Long openOrderId;
     @Builder.Default
     private Order.OrderType orderType = Order.OrderType.DINE_IN;

@@ -205,7 +205,8 @@ export default function UserManagement() {
       {mode && (
         <dialog
           ref={openDialog}
-          onCancel={(e) => saving && e.preventDefault()}
+          // Not onCancel: Chrome lets a second Escape through and the error would be lost
+          onKeyDown={(e) => e.key === 'Escape' && saving && e.preventDefault()}
           onClose={() => setMode(null)}
           tabIndex={-1}
           aria-labelledby="account-dialog-title"

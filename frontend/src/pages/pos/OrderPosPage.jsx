@@ -49,8 +49,7 @@ export default function OrderPosPage() {
   const lastBillLoad = useRef(0); // a reply that is not the newest one is out of date
   const [currentOrder, setCurrentOrder] = useState(null);
   const [cartItems, setCartItems] = useState([]); // new dishes only; sent dishes live in currentOrder.items
-  const [billGone, setBillGone] = useState(false); // the bill left this table while dishes were still unsent
-  const hasUnsent = useRef(false);
+  const [goneBillId, setGoneBillId] = useState(null); // a bill that was on screen and is no longer open on this table
   const [cancelingItem, setCancelingItem] = useState(null);
   const [discountPercent, setDiscountPercent] = useState(0);
 
@@ -73,10 +72,6 @@ export default function OrderPosPage() {
       loadActiveOrder(currentTableId);
     }
   }, [currentTableId]);
-
-  useEffect(() => {
-    hasUnsent.current = cartItems.length > 0;
-  }, [cartItems]);
 
   // Show dishes the kitchen has finished or sold out. Paused while an action is open: the amount on the QR must not move.
   const billId = currentOrder?.id;
@@ -132,13 +127,14 @@ export default function OrderPosPage() {
     if (shownTableId.current !== tableId || request !== lastBillLoad.current) return;
     setCurrentOrder(order);
     if (order?.id !== billId) setDiscountPercent(0);
-    if (billId && order?.id !== billId && hasUnsent.current) setBillGone(true);
+    if (billId && order?.id !== billId) setGoneBillId(billId);
+    else setGoneBillId((gone) => (order?.id === gone ? null : gone)); // it came back
   };
 
   const switchTable = (tableId) => {
     setCurrentTableId(tableId);
     setCurrentOrder(null);
-    setBillGone(false);
+    setGoneBillId(null);
     setCartItems([]);
     setDiscountPercent(0);
     setError('');
@@ -233,7 +229,7 @@ export default function OrderPosPage() {
     setCancelingItem(null);
     loadTables();
     await loadActiveOrder(currentTableId, currentOrder?.id);
-    if (billClosed) setBillGone(false); // closed on purpose here, nothing to warn about
+    if (billClosed) setGoneBillId(null); // closed on purpose here, nothing to warn about
     setChangingItem(false);
   };
 
@@ -663,15 +659,15 @@ export default function OrderPosPage() {
                 </p>
               )}
 
-              {billGone && newItemCount > 0 && (
+              {goneBillId && (
                 <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2">
                   <p>
-                    Hóa đơn của {selectedTableObj?.tableNumber || 'bàn này'} đã chuyển bàn, đã thu tiền hoặc đã hủy. Gửi tiếp
-                    sẽ tính món mới vào hóa đơn khác ở bàn này.
+                    Hóa đơn của {selectedTableObj?.tableNumber || 'bàn này'} đã chuyển bàn, đã thu tiền hoặc đã hủy ở máy khác.
+                    Món gọi tiếp sẽ tính vào hóa đơn khác ở bàn này.
                   </p>
                   <button
                     type="button"
-                    onClick={() => setBillGone(false)}
+                    onClick={() => setGoneBillId(null)}
                     className="min-h-10 px-3 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 font-bold"
                   >
                     Vẫn gọi cho {selectedTableObj?.tableNumber || 'bàn này'}
@@ -693,7 +689,7 @@ export default function OrderPosPage() {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={handleSaveOrder}
-                  disabled={loading || billGone || cartItems.length === 0}
+                  disabled={loading || Boolean(goneBillId) || cartItems.length === 0}
                   className="py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-600/20 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" /> Gửi Bếp & Lưu
