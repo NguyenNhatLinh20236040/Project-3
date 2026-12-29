@@ -27,7 +27,7 @@ public class KitchenService {
     private static final Duration QUEUE_ALLOWANCE = Duration.ofMinutes(10);
     private static final Duration CANCELLED_VISIBLE = Duration.ofMinutes(5);
     // shortcut: a paid dish nobody marks as served drops off after 3 hours, use a real close-of-day step if that is too short
-    private static final Duration PAID_VISIBLE = Duration.ofHours(3);
+    static final Duration PAID_VISIBLE = Duration.ofHours(3);
 
     private final OrderItemRepository orderItemRepository;
     private final OrderItemStatusHistoryRepository historyRepository;

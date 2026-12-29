@@ -22,6 +22,10 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
            "AND (o.status <> 'PAID' OR o.paymentTime >= :paidAfter)")
     List<OrderItem> findForKitchen(@Param("paidAfter") LocalDateTime paidAfter);
 
+    @Query("SELECT COUNT(oi) > 0 FROM OrderItem oi WHERE oi.order.table.id = :tableId AND oi.order.status = 'PAID' " +
+           "AND oi.order.paymentTime >= :paidAfter AND oi.status IN ('QUEUED', 'COOKING', 'READY')")
+    boolean existsPaidDishStillToServe(@Param("tableId") Long tableId, @Param("paidAfter") LocalDateTime paidAfter);
+
     @Query("SELECT oi FROM OrderItem oi JOIN FETCH oi.order o LEFT JOIN FETCH o.table " +
            "WHERE oi.status = 'CANCELLED' AND EXISTS (SELECT h.id FROM OrderItemStatusHistory h " +
            "WHERE h.orderItem = oi AND h.toStatus = 'CANCELLED' AND h.occurredAt >= :since)")

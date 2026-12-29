@@ -237,6 +237,18 @@ class SecurityRbacTest {
     }
 
     @Test
+    void pressFromAnOutdatedScreenIsRejected() throws Exception {
+        Long dish = waitingDish();
+        for (String step : new String[]{"COOKING", "READY"}) {
+            mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", step).with(role("ROLE_KITCHEN")))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", "COOKING").param("from", "QUEUED")
+                        .with(role("ROLE_KITCHEN")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void kitchenScreenIsForInternalRolesOnly() throws Exception {
         mockMvc.perform(get("/api/kitchen/items")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/kitchen/items").with(role("ROLE_CUSTOMER"))).andExpect(status().isForbidden());

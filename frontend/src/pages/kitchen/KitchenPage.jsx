@@ -34,6 +34,7 @@ export default function KitchenPage() {
   const [loadError, setLoadError] = useState('');
   const [soldOutItem, setSoldOutItem] = useState(null);
   const lastRequest = useRef(0); // a reply that is not the newest one is out of date
+  const hasCategories = useRef(false);
 
   const load = useCallback(async () => {
     const request = ++lastRequest.current;
@@ -48,17 +49,30 @@ export default function KitchenPage() {
     }
   }, []);
 
+  const loadCategories = useCallback(async () => {
+    try {
+      const data = await menuApi.getCategories({ timeout: 4000 });
+      hasCategories.current = true;
+      setCategories(data || []);
+    } catch {
+      setCategories([]); // show the dishes anyway, the next refresh tries again
+    }
+  }, []);
+
   useEffect(() => {
-    const refresh = () => !document.hidden && load();
+    const refresh = () => {
+      if (document.hidden) return;
+      load();
+      if (!hasCategories.current) loadCategories();
+    };
     refresh();
-    menuApi.getCategories().then((data) => setCategories(data || [])).catch(() => setCategories([]));
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [load]);
+  }, [load, loadCategories]);
 
   const run = async (item, action) => {
     lastRequest.current++; // drop a refresh that started before this change
@@ -70,6 +84,12 @@ export default function KitchenPage() {
     }
     await load();
     setBusy((prev) => prev.filter((id) => id !== item.id));
+    // The pressed button is gone with its old card: keyboard users continue from the moved card
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const target = document.getElementById(`dish-${item.id}`) || document.getElementById('kitchen-title');
+      target?.focus({ preventScroll: true });
+    });
   };
 
   const move = (item, status) => run(item, () => orderApi.updateItemStatus(item.id, status, item.status));
@@ -179,7 +199,7 @@ export default function KitchenPage() {
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4 text-left">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+        <h1 id="kitchen-title" tabIndex={-1} className="text-2xl font-bold text-slate-900 flex items-center gap-2 focus:outline-hidden">
           <ChefHat className="w-6 h-6 text-amber-600" aria-hidden="true" />
           Màn Hình Bếp
         </h1>
@@ -247,7 +267,7 @@ export default function KitchenPage() {
               <h2 className="text-lg font-extrabold text-slate-900 mb-3">{place(dishes[0])}</h2>
               <ul className="divide-y divide-slate-200">
                 {dishes.map((item) => (
-                  <li key={item.id} className="py-3 first:pt-0 last:pb-0">{renderDish(item, false)}</li>
+                  <li key={item.id} id={`dish-${item.id}`} tabIndex={-1} className="py-3 first:pt-0 last:pb-0 focus-visible:outline-2 focus-visible:outline-amber-500">{renderDish(item, false)}</li>
                 ))}
               </ul>
             </section>
@@ -264,7 +284,7 @@ export default function KitchenPage() {
                 </h2>
                 <ul className="space-y-3">
                   {dishes.map((item) => (
-                    <li key={item.id} className={cardClass(item.late)}>{renderDish(item, true)}</li>
+                    <li key={item.id} id={`dish-${item.id}`} tabIndex={-1} className={`${cardClass(item.late)} focus-visible:outline-2 focus-visible:outline-amber-500`}>{renderDish(item, true)}</li>
                   ))}
                 </ul>
               </section>
@@ -274,14 +294,13 @@ export default function KitchenPage() {
       )}
 
       {soldOutItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
+        <dialog
+          ref={(el) => el && !el.open && el.showModal()}
+          onClose={() => setSoldOutItem(null)}
           aria-labelledby="sold-out-title"
-          onKeyDown={(e) => e.key === 'Escape' && setSoldOutItem(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-left backdrop:bg-slate-950/60"
         >
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm border border-slate-200 p-5 space-y-4 text-left">
+          <div className="space-y-4">
             <h3 id="sold-out-title" className="font-bold text-base text-slate-900">Báo hết {soldOutItem.name}?</h3>
             <p className="text-sm text-slate-700">Khách và nhân viên sẽ không gọi thêm được món này.</p>
             {waitingTables.length > 0 && (
@@ -310,7 +329,7 @@ export default function KitchenPage() {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );
