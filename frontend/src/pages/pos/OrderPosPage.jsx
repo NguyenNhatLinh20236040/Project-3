@@ -25,6 +25,10 @@ import {
   AlertCircle
 } from 'lucide-react';
 
+const REFRESH_MS = 5000;
+
+const isUnserved = (item) => item.status !== 'SERVED';
+
 export default function OrderPosPage() {
   const [searchParams] = useSearchParams();
   const initialTableId = searchParams.get('tableId');
@@ -42,6 +46,7 @@ export default function OrderPosPage() {
   const [currentTableId, setCurrentTableId] = useState(initialTableId || '');
   const [pendingTableId, setPendingTableId] = useState(null);
   const shownTableId = useRef(null);
+  const lastBillLoad = useRef(0); // a reply that is not the newest one is out of date
   const [currentOrder, setCurrentOrder] = useState(null);
   const [cartItems, setCartItems] = useState([]); // new dishes only; sent dishes live in currentOrder.items
   const [cancelingItem, setCancelingItem] = useState(null);
@@ -64,6 +69,19 @@ export default function OrderPosPage() {
       loadActiveOrder(currentTableId);
     }
   }, [currentTableId]);
+
+  // Show dishes the kitchen has finished or sold out. Paused while an action is open: the amount on the QR must not move.
+  const billId = currentOrder?.id;
+  const refreshPaused = loading || isQrModalOpen || paymentSuccess || Boolean(cancelingItem);
+  useEffect(() => {
+    if (!currentTableId || refreshPaused) return;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      loadActiveOrder(currentTableId, billId, true);
+      menuApi.getMenuItems().then((items) => setMenuItems(items || [])).catch(() => {});
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [currentTableId, billId, refreshPaused]);
 
   const loadCategoriesAndMenu = async () => {
     try {
@@ -91,17 +109,19 @@ export default function OrderPosPage() {
   };
 
   // billId: the bill on screen, whose discount is kept only if the server returns that same bill
-  const loadActiveOrder = async (tableId, billId) => {
+  const loadActiveOrder = async (tableId, billId, silent = false) => {
+    const request = ++lastBillLoad.current;
     let order = null;
     try {
       order = await orderApi.getActiveOrderByTable(tableId);
     } catch (err) {
       if (err.status !== 404) { // 404: no unpaid bill on this table
-        setError('Không tải được hóa đơn của bàn: ' + err.message);
+        if (!silent) setError('Không tải được hóa đơn của bàn: ' + err.message);
         return;
       }
     }
-    if (shownTableId.current !== tableId) return; // the cashier has moved to another table
+    // The cashier has moved to another table, or something newer happened meanwhile
+    if (shownTableId.current !== tableId || request !== lastBillLoad.current) return;
     setCurrentOrder(order);
     if (!order || order.id !== billId) setDiscountPercent(0);
   };
@@ -139,6 +159,7 @@ export default function OrderPosPage() {
   };
 
   const sentItems = currentOrder?.items || [];
+  const unservedItems = sentItems.filter(isUnserved);
   const newItemCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
   const canPay = currentOrder && newItemCount === 0 && !loading;
   const subtotal =
@@ -149,6 +170,7 @@ export default function OrderPosPage() {
   // Send / Save order to Kitchen
   const handleSaveOrder = async () => {
     if (cartItems.length === 0) return;
+    lastBillLoad.current++;
     setLoading(true);
     setError('');
 
@@ -204,6 +226,7 @@ export default function OrderPosPage() {
       showToast('Vui lòng bấm [Gửi Bếp & Lưu] trước khi thanh toán!', 'error');
       return;
     }
+    lastBillLoad.current++;
     setLoading(true);
     setError('');
 
@@ -276,7 +299,13 @@ export default function OrderPosPage() {
           </div>
           <div>
             <h2 className="font-display text-2xl font-bold text-slate-900">Thanh Toán Hoàn Tất!</h2>
-            <p className="text-xs text-slate-500 mt-1">Bàn đã được giải phóng sang trạng thái Trống</p>
+            {paidOrderInfo.items.some(isUnserved) ? (
+              <p className="no-print mt-2 px-3 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-semibold">
+                Bàn vẫn giữ Có khách vì còn món chưa ra. Khi khách đi, bấm Bàn Trống ở Sơ đồ bàn.
+              </p>
+            ) : (
+              <p className="no-print text-xs text-slate-500 mt-1">Bàn đã được giải phóng sang trạng thái Trống</p>
+            )}
           </div>
 
           <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2 text-left">
@@ -611,6 +640,16 @@ export default function OrderPosPage() {
                 </p>
               )}
 
+              {unservedItems.length > 0 && (
+                <p className="px-2.5 py-2 rounded-lg bg-slate-100 text-slate-800 text-xs">
+                  <strong>Chưa ra:</strong>{' '}
+                  {unservedItems
+                    .map((i) => `${i.quantity}× ${i.menuItemName} (${ITEM_STATUS[i.status].label.toLowerCase()})`)
+                    .join(', ')}
+                  . Khách không đợi thì hủy món chờ nấu trước khi thu.
+                </p>
+              )}
+
               {/* Action Buttons */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
@@ -622,7 +661,10 @@ export default function OrderPosPage() {
                 </button>
 
                 <button
-                  onClick={() => setIsQrModalOpen(true)}
+                  onClick={() => {
+                    lastBillLoad.current++;
+                    setIsQrModalOpen(true);
+                  }}
                   disabled={!canPay}
                   className="py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
