@@ -38,7 +38,7 @@ Backend phân quyền theo bốn nhóm trong [SecurityConfig.java](../backend/sr
 
 - **Công khai:** đăng nhập, xem thực đơn, danh mục và bàn, tạo và tra cứu đặt bàn, khách tự gọi món (`POST /api/orders/customer`).
 - **Bếp, nhân viên và admin:** xem màn hình bếp, đổi trạng thái món, báo hết món (`/api/kitchen/**`, `PATCH /api/orders/items/{id}/status`). Nhân viên không đưa được món về chờ nấu.
-- **Nhân viên và admin:** gọi món, hủy món, thanh toán, duyệt đặt bàn, đổi trạng thái bàn, báo hết món.
+- **Nhân viên và admin:** gọi món, đổi bàn (`POST /api/orders/{id}/move`), hủy món, thanh toán, duyệt đặt bàn, đổi trạng thái bàn, báo hết món.
 - **Chỉ admin:** các API còn lại, gồm quản lý tài khoản (`/api/users`), quản lý thực đơn và bàn, lịch sử đơn, thống kê.
 
 **Tài khoản nội bộ:** khóa tài khoản, đổi vai trò hoặc đặt lại mật khẩu có hiệu lực ngay ở request kế tiếp, kể cả với phiên đang mở. Mỗi request nạp lại tài khoản từ database, và token mang dấu của mật khẩu lúc đăng nhập. Admin không tự khóa hay tự đổi vai trò của mình. Mật khẩu từ 8 đến 64 ký tự; NIST SP 800-63B yêu cầu 15 khi không có xác thực hai lớp, đây là điểm chưa đạt.

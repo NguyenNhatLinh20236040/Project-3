@@ -50,6 +50,8 @@ Không nên cho client tự đặt bất kỳ status nào; backend cần kiểm 
 - Đặt, duyệt hoặc hủy lịch hẹn không đổi trạng thái của bàn đang `OCCUPIED`, kể cả khi khách đã trả tiền.
 - Bàn về `AVAILABLE` khi đơn mở cuối cùng được thanh toán hoặc hủy, trừ khi bàn còn món đã trả tiền chưa ra (trong 3 giờ gần đây). Khi đó nhân viên trả bàn bằng tay.
 
+- Đổi bàn: bàn đích phải `AVAILABLE` và không có đơn mở, thành `OCCUPIED`; bàn cũ về `AVAILABLE`, trừ khi còn đơn mở khác hoặc món đã trả tiền chưa ra. Hai bàn được khóa theo thứ tự id tăng dần.
+
 **To validate:** thêm `CLEANING`, `BLOCKED`, `OUT_OF_SERVICE` hay không.
 
 ## 4. Order
