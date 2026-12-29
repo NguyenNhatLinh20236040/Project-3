@@ -28,7 +28,10 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem('user');
       window.dispatchEvent(new Event('auth:unauthorized'));
     }
-    const message = error.response?.data?.message || error.message || 'Đã có lỗi xảy ra';
+    const data = error.response?.data;
+    // A rejected form comes back as { field: message }
+    const fieldMessage = status === 400 && data && typeof data === 'object' ? Object.values(data)[0] : undefined;
+    const message = data?.message || fieldMessage || error.message || 'Đã có lỗi xảy ra';
     return Promise.reject(Object.assign(new Error(message), { status }));
   }
 );
