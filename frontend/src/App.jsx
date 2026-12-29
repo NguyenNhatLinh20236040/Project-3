@@ -27,6 +27,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import MenuManagement from './pages/admin/MenuManagement';
 import TableManagement from './pages/admin/TableManagement';
 import OrderHistory from './pages/admin/OrderHistory';
+import UserManagement from './pages/admin/UserManagement';
 
 export default function App() {
   return (
@@ -71,6 +72,7 @@ export default function App() {
                 <Route path="/admin/menu" element={<MenuManagement />} />
                 <Route path="/admin/tables" element={<TableManagement />} />
                 <Route path="/admin/orders" element={<OrderHistory />} />
+                <Route path="/admin/users" element={<UserManagement />} />
               </Route>
             </Route>
 

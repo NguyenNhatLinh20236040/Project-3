@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   UserCheck,
   ChefHat,
+  UsersRound,
   Menu,
   X,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/menu', label: 'Quản Lý Thực Đơn', icon: BookOpen },
   { to: '/admin/tables', label: 'Cấu Hình Bàn Ăn', icon: Layers },
   { to: '/admin/orders', label: 'Lịch Sử Hóa Đơn', icon: FileText },
+  { to: '/admin/users', label: 'Tài Khoản Nhân Viên', icon: UsersRound },
 ];
 
 export default function WorkspaceLayout() {
