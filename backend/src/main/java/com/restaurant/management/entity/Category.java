@@ -28,7 +28,7 @@ public class Category {
     @Column(length = 50)
     private String icon;
 
-    @OneToMany(mappedBy = "category", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "category", fetch = FetchType.LAZY) // no cascade: deleting a category must never delete dishes
     @JsonIgnore
     @Builder.Default
     private List<MenuItem> menuItems = new ArrayList<>();

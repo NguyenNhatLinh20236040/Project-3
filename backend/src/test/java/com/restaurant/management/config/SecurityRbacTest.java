@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -264,6 +265,33 @@ class SecurityRbacTest {
         // Past the permission check: this order simply does not exist
         for (String allowed : new String[]{"ROLE_STAFF", "ROLE_ADMIN"}) {
             mockMvc.perform(post("/api/orders/999999/move").param("fromTableId", "1").param("tableId", "2").with(role(allowed))).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void onlyAdminChangesCategories() throws Exception {
+        String body = "{\"name\":\"Danh mục thử\"}";
+        List<Supplier<MockHttpServletRequestBuilder>> calls = List.of(
+                () -> post("/api/categories").contentType(MediaType.APPLICATION_JSON).content(body),
+                () -> put("/api/categories/1").contentType(MediaType.APPLICATION_JSON).content(body),
+                () -> delete("/api/categories/1"));
+        for (Supplier<MockHttpServletRequestBuilder> call : calls) {
+            mockMvc.perform(call.get()).andExpect(status().isUnauthorized());
+            for (String denied : new String[]{"ROLE_STAFF", "ROLE_KITCHEN"}) {
+                mockMvc.perform(call.get().with(role(denied))).andExpect(status().isForbidden());
+            }
+        }
+        mockMvc.perform(calls.get(0).get().with(role("ROLE_ADMIN"))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void badCategoryFieldsAreABadRequest() throws Exception {
+        for (String bad : new String[]{
+                "{\"name\":\"" + "x".repeat(101) + "\"}",
+                "{\"name\":\"  \"}",
+                "{\"name\":\"Thử\",\"description\":\"" + "x".repeat(256) + "\"}"}) {
+            mockMvc.perform(post("/api/categories").contentType(MediaType.APPLICATION_JSON).content(bad).with(role("ROLE_ADMIN")))
+                    .andExpect(status().isBadRequest());
         }
     }
 

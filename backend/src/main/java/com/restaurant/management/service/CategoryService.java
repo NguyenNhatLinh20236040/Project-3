@@ -2,8 +2,10 @@ package com.restaurant.management.service;
 
 import com.restaurant.management.dto.CategoryDto;
 import com.restaurant.management.entity.Category;
+import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.exception.ResourceNotFoundException;
 import com.restaurant.management.repository.CategoryRepository;
+import com.restaurant.management.repository.MenuItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,7 @@ import java.util.stream.Collectors;
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final MenuItemRepository menuItemRepository;
 
     public List<CategoryDto> getAllCategories() {
         return categoryRepository.findAll().stream()
@@ -31,8 +34,12 @@ public class CategoryService {
 
     @Transactional
     public CategoryDto createCategory(CategoryDto dto) {
+        String name = dto.getName().trim();
+        if (categoryRepository.existsByNameIgnoreCase(name)) {
+            throw new BadRequestException("Danh mục này đã có");
+        }
         Category category = Category.builder()
-                .name(dto.getName())
+                .name(name)
                 .description(dto.getDescription())
                 .icon(dto.getIcon())
                 .build();
@@ -44,7 +51,11 @@ public class CategoryService {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
 
-        category.setName(dto.getName());
+        String name = dto.getName().trim();
+        if (categoryRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new BadRequestException("Danh mục này đã có");
+        }
+        category.setName(name);
         category.setDescription(dto.getDescription());
         category.setIcon(dto.getIcon());
 
@@ -55,6 +66,10 @@ public class CategoryService {
     public void deleteCategory(Long id) {
         if (!categoryRepository.existsById(id)) {
             throw new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id);
+        }
+        long dishes = menuItemRepository.countByCategoryId(id);
+        if (dishes > 0) {
+            throw new BadRequestException("Danh mục còn " + dishes + " món, hãy chuyển món sang danh mục khác trước");
         }
         categoryRepository.deleteById(id);
     }
