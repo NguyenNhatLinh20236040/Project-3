@@ -3,6 +3,7 @@ package com.restaurant.management.controller;
 import com.restaurant.management.dto.*;
 import com.restaurant.management.entity.Order;
 import com.restaurant.management.entity.OrderItem;
+import com.restaurant.management.entity.Role;
 import com.restaurant.management.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -10,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -74,8 +76,14 @@ public class OrderController {
     public ResponseEntity<OrderItemDto> updateOrderItemStatus(
             @PathVariable Long itemId,
             @RequestParam OrderItem.ItemStatus status,
+            @RequestParam(required = false) OrderItem.ItemStatus from,
             Authentication authentication) {
-        return ResponseEntity.ok(orderService.updateOrderItemStatus(itemId, status, authentication.getName()));
+        // A waiting dish can be cancelled off the bill, so waiters must not send a cooked dish back to the queue.
+        if (status == OrderItem.ItemStatus.QUEUED && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals(Role.ROLE_STAFF.name()))) {
+            throw new AccessDeniedException("Chỉ bếp hoặc quản lý đưa món về Chờ nấu");
+        }
+        return ResponseEntity.ok(orderService.updateOrderItemStatus(itemId, status, from, authentication.getName()));
     }
 
     @PostMapping("/items/{itemId}/cancel")

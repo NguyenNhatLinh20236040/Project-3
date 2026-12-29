@@ -201,6 +201,7 @@ public class OrderService {
         }
 
         order.recalculateTotals();
+        updateProgress(order, order.getServerName());
         Order saved = orderRepository.save(order);
 
         for (OrderItem item : newItems) {
@@ -229,7 +230,7 @@ public class OrderService {
             throw new BadRequestException("Đơn chỉ chuyển sang đã thanh toán qua bước thu tiền");
         }
         if (status == Order.OrderStatus.CANCELLED && order.getItems().stream().anyMatch(i ->
-                i.getStatus() == OrderItem.ItemStatus.COOKING || i.getStatus() == OrderItem.ItemStatus.SERVED)) {
+                i.getStatus() != OrderItem.ItemStatus.QUEUED && i.getStatus() != OrderItem.ItemStatus.CANCELLED)) {
             throw new BadRequestException("Đơn có món đang nấu hoặc đã ra, không thể hủy");
         }
         order.setStatus(status);
@@ -250,19 +251,25 @@ public class OrderService {
         return toDto(orderRepository.save(order));
     }
 
+    /** shown: the status on the caller's screen, so an outdated "start cooking" is not taken for an undo. */
     @Transactional
-    public OrderItemDto updateOrderItemStatus(Long itemId, OrderItem.ItemStatus status, String actor) {
+    public OrderItemDto updateOrderItemStatus(Long itemId, OrderItem.ItemStatus status, OrderItem.ItemStatus shown, String actor) {
         OrderItem item = lockItem(itemId);
         OrderItem.ItemStatus previousStatus = item.getStatus();
+        boolean undo = (previousStatus == OrderItem.ItemStatus.COOKING && status == OrderItem.ItemStatus.QUEUED)
+                || (previousStatus == OrderItem.ItemStatus.READY && status == OrderItem.ItemStatus.COOKING);
         boolean nextStep = (previousStatus == OrderItem.ItemStatus.QUEUED && status == OrderItem.ItemStatus.COOKING)
-                || (previousStatus == OrderItem.ItemStatus.COOKING && status == OrderItem.ItemStatus.SERVED);
-        if (!nextStep) {
-            throw new BadRequestException("Món chỉ chuyển lần lượt: chờ nấu, đang nấu, đã ra món");
+                || (previousStatus == OrderItem.ItemStatus.COOKING && status == OrderItem.ItemStatus.READY)
+                || (previousStatus == OrderItem.ItemStatus.READY && status == OrderItem.ItemStatus.SERVED);
+        boolean staleScreen = shown != null && shown != previousStatus;
+        if (staleScreen || (!nextStep && !undo)) {
+            throw new BadRequestException("Món vừa đổi trạng thái hoặc bước này không hợp lệ, vui lòng tải lại");
         }
 
         item.setStatus(status);
         orderItemRepository.save(item);
-        recordItemHistory(item, previousStatus, actor, "Cập nhật trạng thái chế biến");
+        recordItemHistory(item, previousStatus, actor, undo ? "Hoàn tác" : "Cập nhật trạng thái chế biến");
+        updateProgress(item.getOrder(), actor);
 
         return toItemDto(item);
     }
@@ -295,6 +302,7 @@ public class OrderService {
         if (order.getItems().stream().allMatch(i -> i.getStatus() == OrderItem.ItemStatus.CANCELLED)) {
             return updateOrderStatus(order.getId(), Order.OrderStatus.CANCELLED);
         }
+        updateProgress(order, actor);
         return toDto(orderRepository.save(order));
     }
 
@@ -418,7 +426,35 @@ public class OrderService {
                 .build());
     }
 
-    /** Closes the dining session and frees the table, unless another unpaid bill is still on it. */
+    /** An unpaid bill follows its dishes: nothing started, something started, everything served. */
+    private void updateProgress(Order order, String actor) {
+        Order.OrderStatus previousStatus = order.getStatus();
+        if (previousStatus == Order.OrderStatus.PAID || previousStatus == Order.OrderStatus.CANCELLED) {
+            return;
+        }
+        List<OrderItem.ItemStatus> dishes = order.getItems().stream().map(OrderItem::getStatus)
+                .filter(s -> s != OrderItem.ItemStatus.CANCELLED).toList();
+        Order.OrderStatus progress = dishes.stream().allMatch(s -> s == OrderItem.ItemStatus.QUEUED) ? Order.OrderStatus.PENDING
+                : dishes.stream().allMatch(s -> s == OrderItem.ItemStatus.SERVED) ? Order.OrderStatus.SERVED
+                : Order.OrderStatus.PREPARING;
+        if (progress == previousStatus) {
+            return;
+        }
+        order.setStatus(progress);
+        orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                .order(order)
+                .fromStatus(previousStatus.name())
+                .toStatus(progress.name())
+                .actor(actor)
+                .occurredAt(LocalDateTime.now())
+                .reason("Theo tiến độ món")
+                .build());
+    }
+
+    /**
+     * Closes the dining session and frees the table, unless another unpaid bill is still on it.
+     * Guests who paid early and still wait for food keep the table; staff free it when they leave.
+     */
     private void releaseTable(Order order, DiningSessionStatus sessionStatus, String reason) {
         RestaurantTable table = order.getTable();
         if (table != null && orderRepository.findOpenByTableId(table.getId()).isPresent()) {
@@ -443,7 +479,9 @@ public class OrderService {
             }
         }
 
-        if (table != null) {
+        boolean foodPending = order.getStatus() == Order.OrderStatus.PAID && order.getItems().stream().anyMatch(i ->
+                i.getStatus() != OrderItem.ItemStatus.SERVED && i.getStatus() != OrderItem.ItemStatus.CANCELLED);
+        if (table != null && !foodPending) {
             table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
             tableRepository.save(table);
         }

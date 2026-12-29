@@ -1,8 +1,10 @@
 package com.restaurant.management.config;
 
 import com.restaurant.management.entity.Order;
+import com.restaurant.management.entity.OrderItem;
 import com.restaurant.management.entity.Reservation;
 import com.restaurant.management.entity.RestaurantTable;
+import com.restaurant.management.repository.MenuItemRepository;
 import com.restaurant.management.repository.OrderRepository;
 import com.restaurant.management.repository.ReservationRepository;
 import com.restaurant.management.repository.RestaurantTableRepository;
@@ -15,9 +17,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +51,9 @@ class SecurityRbacTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private MenuItemRepository menuItemRepository;
 
     private Long reservationId;
     private Long tableId;
@@ -191,5 +198,51 @@ class SecurityRbacTest {
         mockMvc.perform(get("/api/statistics/dashboard"))
                 .andExpect(status().isOk());
     }
-}
 
+    @Test
+    void kitchenCooksAndServesButNeverTouchesOrdersOrPayments() throws Exception {
+        Long dish = waitingDish();
+        for (String step : new String[]{"COOKING", "READY", "SERVED"}) {
+            mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", step).with(role("ROLE_KITCHEN")))
+                    .andExpect(status().isOk());
+        }
+
+        String order = "{\"tableId\":" + tableId + ",\"items\":[{\"menuItemId\":1,\"quantity\":1}]}";
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order).with(role("ROLE_KITCHEN")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/orders/1/checkout").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":\"CASH\"}").with(role("ROLE_KITCHEN")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/orders/items/1/cancel").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":1,\"reason\":\"x\"}").with(role("ROLE_KITCHEN")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/orders/1/status").param("status", "SERVED").with(role("ROLE_KITCHEN")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/reservations").with(role("ROLE_KITCHEN")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void onlyKitchenOrAdminSendsADishBackToTheQueue() throws Exception {
+        Long dish = waitingDish();
+        for (String allowed : new String[]{"ROLE_KITCHEN", "ROLE_ADMIN"}) {
+            mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", "COOKING").with(role("ROLE_STAFF")))
+                    .andExpect(status().isOk());
+            mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", "QUEUED").with(role("ROLE_STAFF")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").exists());
+            mockMvc.perform(patch("/api/orders/items/" + dish + "/status").param("status", "QUEUED").with(role(allowed)))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private static UserRequestPostProcessor role(String role) {
+        return user("nguoi-thu").authorities(new SimpleGrantedAuthority(role));
+    }
+
+    private Long waitingDish() {
+        Order order = Order.builder().orderNumber("ORD-BEP").build();
+        order.addItem(OrderItem.builder().menuItem(menuItemRepository.findAll().get(0)).price(BigDecimal.TEN).build());
+        return orderRepository.save(order).getItems().get(0).getId();
+    }
+}
