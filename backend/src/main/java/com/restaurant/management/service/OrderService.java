@@ -390,14 +390,20 @@ public class OrderService {
                 .orElse("Hóa đơn của bàn vừa thay đổi, vui lòng kiểm tra lại rồi gửi");
     }
 
-    /** Guests change seats: the open bill, its dishes and its dining session follow them to a free table. */
+    /**
+     * Guests change seats: the open bill, its dishes and its dining session follow them to a free table.
+     * fromTableId: where the caller saw the bill, so an outdated floor map cannot move it a second time.
+     */
     @Transactional
-    public OrderDto moveToTable(Long orderId, Long tableId, String actor) {
+    public OrderDto moveToTable(Long orderId, Long fromTableId, Long tableId, String actor) {
         if (!orderRepository.existsById(orderId)) {
             throw new ResourceNotFoundException("Không tìm thấy đơn hàng với ID: " + orderId);
         }
         Long currentTableId = orderRepository.findTableIdByOrderId(orderId)
                 .orElseThrow(() -> new BadRequestException("Đơn hàng này không gắn với bàn nào"));
+        if (!currentTableId.equals(fromTableId)) {
+            throw new BadRequestException(MOVED_MESSAGE);
+        }
         if (currentTableId.equals(tableId)) {
             throw new BadRequestException("Hóa đơn đang ở bàn này rồi");
         }

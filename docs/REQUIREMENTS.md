@@ -36,11 +36,11 @@ Tài liệu này mô tả yêu cầu cho project cá nhân quản lý nhà hàng
 
 - Xem sơ đồ và trạng thái bàn — **Current/Project 3**.
 - Xác nhận khách đến nhận bàn — **Project 3**.
-- Gán bàn hoặc đổi bàn — **Project 3/To validate**.
+- Gán bàn, đổi bàn — **Current/Project 3**.
 - Tạo order tại bàn — **Current/Project 3**.
 - Thêm món vào order đang phục vụ — **Current/Project 3**.
 - Theo dõi món đã sẵn sàng — **Project 3**.
-- Chuyển bàn/tách/gộp order — **Thesis extension/To validate**.
+- Tách/gộp order — **Thesis extension/To validate**.
 
 ### Kitchen Staff
 

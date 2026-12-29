@@ -480,7 +480,7 @@ class TableBillingTest {
         orderService.createOrder(order(drink, 2), "lan");
         RestaurantTable target = newTable();
 
-        OrderDto moved = orderService.moveToTable(id, target.getId(), "minh");
+        OrderDto moved = orderService.moveToTable(id, table.getId(), target.getId(), "minh");
 
         assertThat(moved.getId()).isEqualTo(id);
         assertThat(moved.getTableNumber()).isEqualTo(target.getTableNumber());
@@ -497,7 +497,7 @@ class TableBillingTest {
     void sendingToABillThatLeftTheTableIsRejected() {
         Long id = orderService.createOrder(order(dish, 1), "staff").getId();
         RestaurantTable target = newTable();
-        orderService.moveToTable(id, target.getId(), "staff");
+        orderService.moveToTable(id, table.getId(), target.getId(), "staff");
         CreateOrderRequest late = order(drink, 1);
         late.setOpenOrderId(id);
 
@@ -534,12 +534,65 @@ class TableBillingTest {
     }
 
     @Test
+    @DisplayName("Sơ đồ chưa cập nhật không chuyển nhầm hóa đơn đã sang bàn khác")
+    @Transactional
+    void staleMapCannotMoveTheBillAgain() {
+        Long id = orderService.createOrder(order(dish, 1), "staff").getId();
+        RestaurantTable target = newTable();
+        orderService.moveToTable(id, table.getId(), target.getId(), "staff");
+        Long another = newTable().getId();
+
+        assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), another, "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("vừa chuyển sang bàn khác");
+        assertThat(orderService.getActiveOrderByTableId(target.getId()).getId()).isEqualTo(id);
+    }
+
+    @Test
+    @DisplayName("Bàn cũ còn hóa đơn khác hoặc còn món đã trả tiền chưa ra thì vẫn Có khách")
+    @Transactional
+    void oldTableStaysTakenWhileSomethingIsLeftOnIt() {
+        Long id = orderService.createOrder(order(dish, 1), "staff").getId();
+        orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).table(table)
+                .createdAt(LocalDateTime.now().minusHours(1)).build());
+        orderService.moveToTable(id, table.getId(), newTable().getId(), "staff");
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+
+        table = newTable();
+        orderService.checkout(orderService.createOrder(order(dish, 1), "staff").getId(), pay(), "staff");
+        Long second = orderService.createOrder(order(drink, 1), "staff").getId();
+        orderService.moveToTable(second, table.getId(), newTable().getId(), "staff");
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+    }
+
+    @Test
+    @DisplayName("Hai máy chuyển một hóa đơn sang hai bàn: máy chờ sau bị từ chối")
+    void secondMoveOfTheSameBillIsRejected() throws Exception {
+        Long bill = orderService.createOrder(order(dish, 1), "staff").getId();
+        Long source = table.getId();
+        Long first = newTable().getId();
+        Long second = newTable().getId();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<OrderDto> late = new TransactionTemplate(transactionManager).execute(tx -> {
+            orderService.moveToTable(bill, source, first, "a"); // not committed yet: the source table is still locked
+            Future<OrderDto> waiting = pool.submit(() -> orderService.moveToTable(bill, source, second, "b"));
+            assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            return waiting;
+        });
+
+        assertThatThrownBy(() -> late.get(20, TimeUnit.SECONDS)).cause()
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("vừa chuyển sang bàn khác");
+        assertThat(orderRepository.findByTableId(first)).hasSize(1);
+        assertThat(tableRepository.findById(second).orElseThrow().getStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+        pool.shutdown();
+    }
+
+    @Test
     @DisplayName("Đổi bàn lưu lại ai đổi, từ bàn nào sang bàn nào")
     @Transactional
     void movingRecordsWhoAndWhere() {
         OrderDto bill = orderService.createOrder(order(dish, 1), "lan");
         RestaurantTable target = newTable();
-        orderService.moveToTable(bill.getId(), target.getId(), "minh");
+        orderService.moveToTable(bill.getId(), table.getId(), target.getId(), "minh");
 
         List<TableAssignment> seats = assignmentRepository.findByDiningSessionId(bill.getDiningSessionId());
         assertThat(seats).hasSize(2);
@@ -564,12 +617,12 @@ class TableBillingTest {
         orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).table(unpaid).build());
 
         for (RestaurantTable target : List.of(busy, unpaid)) {
-            assertThatThrownBy(() -> orderService.moveToTable(id, target.getId(), "staff"))
+            assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), target.getId(), "staff"))
                     .isInstanceOf(BadRequestException.class).hasMessageContaining("không còn trống");
         }
-        assertThatThrownBy(() -> orderService.moveToTable(id, reserved.getId(), "staff"))
+        assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), reserved.getId(), "staff"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("đã được đặt trước");
-        assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), "staff"))
+        assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), table.getId(), "staff"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("đang ở");
         assertThat(orderService.getActiveOrderByTableId(table.getId()).getId()).isEqualTo(id);
     }
@@ -587,7 +640,7 @@ class TableBillingTest {
         Long target = newTable().getId();
 
         for (Long id : List.of(paid, cancelled, takeaway)) {
-            assertThatThrownBy(() -> orderService.moveToTable(id, target, "staff")).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> orderService.moveToTable(id, table.getId(), target, "staff")).isInstanceOf(BadRequestException.class);
         }
     }
 
@@ -599,7 +652,7 @@ class TableBillingTest {
         Long id = orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID()).table(table).build()).getId();
         RestaurantTable target = newTable();
 
-        assertThat(orderService.moveToTable(id, target.getId(), "staff").getTableId()).isEqualTo(target.getId());
+        assertThat(orderService.moveToTable(id, table.getId(), target.getId(), "staff").getTableId()).isEqualTo(target.getId());
         assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
     }
 
@@ -609,7 +662,7 @@ class TableBillingTest {
     void payingAfterMovingFreesTheNewTable() {
         OrderDto bill = orderService.createOrder(order(dish, 1), "staff");
         RestaurantTable target = newTable();
-        orderService.moveToTable(bill.getId(), target.getId(), "staff");
+        orderService.moveToTable(bill.getId(), table.getId(), target.getId(), "staff");
         serve(bill.getItems().get(0).getId());
         orderService.checkout(bill.getId(), pay(), "staff");
 
@@ -624,11 +677,12 @@ class TableBillingTest {
         for (int round = 0; round < 20; round++) {
             table = newTable();
             Long first = orderService.createOrder(order(dish, 1), "staff").getId();
+            Long from = table.getId();
             table = newTable();
             Long second = orderService.createOrder(order(dish, 1), "staff").getId();
             Long target = newTable().getId();
 
-            atTheSameTime(() -> orderService.moveToTable(first, target, "a"), () -> orderService.moveToTable(second, target, "b"));
+            atTheSameTime(() -> orderService.moveToTable(first, from, target, "a"), () -> orderService.moveToTable(second, table.getId(), target, "b"));
 
             assertThat(orderRepository.findByTableId(target)).hasSize(1);
         }
@@ -643,8 +697,8 @@ class TableBillingTest {
             RestaurantTable right = table = newTable();
             Long second = orderService.createOrder(order(dish, 1), "staff").getId();
 
-            atTheSameTime(() -> orderService.moveToTable(first, right.getId(), "a"),
-                    () -> orderService.moveToTable(second, left.getId(), "b"));
+            atTheSameTime(() -> orderService.moveToTable(first, left.getId(), right.getId(), "a"),
+                    () -> orderService.moveToTable(second, right.getId(), left.getId(), "b"));
 
             assertThat(orderRepository.findByTableId(left.getId())).hasSize(1);
             assertThat(orderRepository.findByTableId(right.getId())).hasSize(1);
@@ -658,7 +712,7 @@ class TableBillingTest {
         Long target = newTable().getId();
         ExecutorService pool = Executors.newSingleThreadExecutor();
         Future<OrderDto> payment = new TransactionTemplate(transactionManager).execute(tx -> {
-            orderService.moveToTable(bill, target, "a"); // not committed yet: the old table is still locked
+            orderService.moveToTable(bill, table.getId(), target, "a"); // not committed yet: the old table is still locked
             Future<OrderDto> waiting = pool.submit(() -> orderService.checkout(bill, pay(), "b"));
             assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             return waiting;
@@ -678,7 +732,7 @@ class TableBillingTest {
             serve(bill.getItems().get(0).getId());
             RestaurantTable target = newTable();
 
-            atTheSameTime(() -> orderService.moveToTable(bill.getId(), target.getId(), "a"),
+            atTheSameTime(() -> orderService.moveToTable(bill.getId(), table.getId(), target.getId(), "a"),
                     () -> orderService.checkout(bill.getId(), pay(), "b"));
 
             boolean paid = orderRepository.findById(bill.getId()).orElseThrow().getStatus() == Order.OrderStatus.PAID;

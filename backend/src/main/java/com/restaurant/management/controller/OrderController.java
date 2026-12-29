@@ -101,9 +101,10 @@ public class OrderController {
     @Operation(summary = "Đổi bàn: chuyển cả hóa đơn đang mở sang bàn trống")
     public ResponseEntity<OrderDto> moveToTable(
             @PathVariable Long orderId,
+            @RequestParam Long fromTableId,
             @RequestParam Long tableId,
             Authentication authentication) {
-        return ResponseEntity.ok(orderService.moveToTable(orderId, tableId, authentication.getName()));
+        return ResponseEntity.ok(orderService.moveToTable(orderId, fromTableId, tableId, authentication.getName()));
     }
 
     @PostMapping("/{orderId}/checkout")

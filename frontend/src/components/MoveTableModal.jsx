@@ -43,7 +43,8 @@ export default function MoveTableModal({ order, onMove, onClose }) {
     <dialog
       ref={openModal}
       tabIndex={-1}
-      onCancel={(e) => saving && e.preventDefault()}
+      // Not onCancel: Chrome lets a second Escape through and the refusal would be lost
+      onKeyDown={(e) => e.key === 'Escape' && saving && e.preventDefault()}
       onClose={onClose}
       aria-labelledby="move-table-title"
       className="m-auto w-[calc(100%-2rem)] max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-left backdrop:bg-slate-950/60"

@@ -100,7 +100,7 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 - Hủy hết món thì đơn bị hủy và bàn về Trống.
 - Còn món chưa gửi bếp thì POS khóa thu tiền. Hóa đơn thay đổi đúng lúc thu tiền thì hệ thống từ chối và tải lại số mới.
 
-**Đổi bàn:** nhân viên hoặc admin chuyển cả hóa đơn đang mở sang một bàn Trống, từ Sơ đồ bàn. Bàn cũ về Trống, bàn mới thành Có khách, màn hình bếp hiện bàn mới. Hệ thống lưu ai đổi, lúc nào, từ bàn nào sang bàn nào. Máy POS còn mở bàn cũ bị chặn gửi món và được báo hóa đơn đã sang bàn nào. Khách phải quét lại mã QR ở bàn mới.
+**Đổi bàn:** nhân viên hoặc admin chuyển cả hóa đơn đang mở sang một bàn Trống, từ Sơ đồ bàn. Bàn mới thành Có khách, màn hình bếp hiện bàn mới. Bàn cũ về Trống, trừ khi còn hóa đơn khác hoặc còn món đã trả tiền chưa ra; món đó vẫn ghi bàn cũ và nhân viên được nhắc. Hệ thống lưu ai đổi, lúc nào, từ bàn nào sang bàn nào. Máy POS còn mở bàn cũ được báo hóa đơn không còn ở bàn này, và chỉ gửi món tiếp khi nhân viên xác nhận gọi cho bàn đó. Khách phải quét lại mã QR ở bàn mới.
 
 ### Chưa làm
 

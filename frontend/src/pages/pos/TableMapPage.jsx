@@ -21,10 +21,12 @@ export default function TableMapPage() {
   const [selectedZone, setSelectedZone] = useState('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
-  const [selectedTable, setSelectedTable] = useState(null);
+  const [pickedTable, setSelectedTable] = useState(null);
+  const selectedTable = tables.find((t) => t.id === pickedTable?.id) || pickedTable; // follows the 10 second refresh
+  const shownTableId = useRef(null);
   const [activeOrder, setActiveOrder] = useState(null);
   const [loadingOrder, setLoadingOrder] = useState(false);
-  const [isMoving, setIsMoving] = useState(false);
+  const [movingOrder, setMovingOrder] = useState(null); // the bill in the move dialog, unaffected by refreshes behind it
 
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -35,7 +37,7 @@ export default function TableMapPage() {
     const interval = setInterval(() => {
       // Pause polling when browser tab is inactive to save battery and network
       if (!document.hidden) {
-        loadTables();
+        refreshAll();
       }
     }, 10000);
     return () => clearInterval(interval);
@@ -45,6 +47,7 @@ export default function TableMapPage() {
     try {
       const data = await tableApi.getTables();
       setTables(data || []);
+      return data;
     } catch (err) {
       console.error('Failed to load tables', err);
     } finally {
@@ -67,8 +70,28 @@ export default function TableMapPage() {
     setSelectedStatusFilter((prev) => (prev === status ? 'ALL' : status));
   };
 
+  const loadShownOrder = async () => {
+    const tableId = shownTableId.current;
+    let order = null;
+    try {
+      order = await orderApi.getActiveOrderByTable(tableId);
+    } catch (err) {
+      if (err.status !== 404) return; // 404: no unpaid bill on this table
+    }
+    if (tableId === shownTableId.current) setActiveOrder(order); // a slow reply for a table picked earlier is dropped
+  };
+
+  const refreshAll = async () => {
+    const fresh = await loadTables();
+    const shown = fresh?.find((t) => t.id === shownTableId.current);
+    if (shown?.status === 'OCCUPIED') loadShownOrder();
+    else if (shown) setActiveOrder(null);
+  };
+
   const handleTableClick = async (table) => {
+    shownTableId.current = table.id;
     setSelectedTable(table);
+    setActiveOrder(null);
 
     // On mobile / tablet screens (< 1024px), smoothly scroll to the detail panel
     if (window.innerWidth < 1024 && detailPanelRef.current) {
@@ -77,16 +100,10 @@ export default function TableMapPage() {
 
     if (table.status === 'OCCUPIED') {
       setLoadingOrder(true);
-      try {
-        const order = await orderApi.getActiveOrderByTable(table.id);
-        setActiveOrder(order);
-      } catch (err) {
-        setActiveOrder(null);
-      } finally {
-        setLoadingOrder(false);
-      }
+      await loadShownOrder();
+      if (shownTableId.current === table.id) setLoadingOrder(false);
     } else {
-      setActiveOrder(null);
+      setLoadingOrder(false);
     }
   };
 
@@ -99,14 +116,28 @@ export default function TableMapPage() {
   };
 
   const handleMove = async (target) => {
-    const moved = await orderApi.moveOrder(activeOrder.id, target.id).finally(loadTables);
+    let moved;
+    let fresh;
+    try {
+      moved = await orderApi.moveOrder(movingOrder.id, movingOrder.tableId, target.id);
+    } finally {
+      fresh = await loadTables();
+    }
+    const old = fresh?.find((t) => t.id === movingOrder.tableId);
+    const leftBehind = old?.status === 'OCCUPIED' ? ` ${old.tableNumber} còn món đã trả tiền chưa ra, hãy nhắc bếp bàn mới.` : '';
     showToast(
-      `Đã chuyển ${selectedTable.tableNumber} sang ${target.tableNumber}. Mời khách quét lại mã QR ở bàn mới.`,
+      `Đã chuyển ${movingOrder.tableNumber} sang ${target.tableNumber}. Mời khách quét lại mã QR ở bàn mới.${leftBehind}`,
       'success',
-      6000
+      leftBehind ? 12000 : 6000
     );
+    shownTableId.current = target.id;
     setSelectedTable({ ...target, status: 'OCCUPIED' });
     setActiveOrder(moved);
+  };
+
+  const closeMove = () => {
+    setMovingOrder(null);
+    refreshAll(); // after a refusal the bill on this table may be gone
   };
 
   const handleUpdateStatus = async (tableId, newStatus) => {
@@ -438,7 +469,7 @@ export default function TableMapPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setIsMoving(true)}
+                          onClick={() => setMovingOrder(activeOrder)}
                           className="col-span-2 min-h-11 px-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                         >
                           <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" /> Đổi Bàn
@@ -485,8 +516,8 @@ export default function TableMapPage() {
         </div>
       </div>
 
-      {isMoving && activeOrder && (
-        <MoveTableModal order={activeOrder} onMove={handleMove} onClose={() => setIsMoving(false)} />
+      {movingOrder && (
+        <MoveTableModal order={movingOrder} onMove={handleMove} onClose={closeMove} />
       )}
     </div>
   );
