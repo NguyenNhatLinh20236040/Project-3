@@ -114,7 +114,7 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 3. Chọn phương thức thanh toán.
 4. Xác nhận thanh toán thành công.
 5. Order chuyển `PAID`.
-6. Ghi nhận thời điểm và người thanh toán.
+6. Ghi nhận thời điểm và người thanh toán (tài khoản đang đăng nhập, lưu ở `payments.created_by`).
 7. Table chuyển về trạng thái có thể phục vụ khách mới.
 
 **Khách trả tiền khi món chưa ra hết:** vẫn thu được, POS nêu tên từng món chưa ra. Món ở lại màn hình bếp với nhãn "Đã thanh toán" (tối đa 3 giờ), bàn giữ "Có khách" đến khi nhân viên bấm Bàn Trống. Món đã trả tiền không hủy hay hoàn tiền trong hệ thống được.
