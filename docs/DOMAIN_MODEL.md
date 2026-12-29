@@ -12,7 +12,7 @@ Domain model hiện tại được đối chiếu trực tiếp từ các entity
 Đại diện tài khoản nội bộ và phân quyền: username, password (BCrypt), họ tên, thông tin liên hệ, Role (`ROLE_ADMIN`, `ROLE_STAFF`, `ROLE_KITCHEN`, `ROLE_CUSTOMER`) và trạng thái hoạt động.
 
 ### Category & MenuItem
-- **Category**: Nhóm phân loại thực đơn.
+- **Category**: Nhóm phân loại thực đơn. Tên không trùng (không phân biệt hoa thường). Còn món thì không xóa được, phải chuyển món sang danh mục khác trước.
 - **MenuItem**: Món ăn trong thực đơn kèm giá catalog hiện hành. Khi món được gọi vào hóa đơn, đơn giá và tên món tại thời điểm đặt hàng được sao chép sang `OrderItem` dưới dạng snapshot bất biến.
 
 ### RestaurantTable & Reservation
