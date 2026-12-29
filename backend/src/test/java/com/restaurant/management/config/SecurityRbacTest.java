@@ -8,6 +8,7 @@ import com.restaurant.management.repository.MenuItemRepository;
 import com.restaurant.management.repository.OrderRepository;
 import com.restaurant.management.repository.ReservationRepository;
 import com.restaurant.management.repository.RestaurantTableRepository;
+import com.restaurant.management.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,16 +20,23 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +62,9 @@ class SecurityRbacTest {
 
     @Autowired
     private MenuItemRepository menuItemRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     private Long reservationId;
     private Long tableId;
@@ -119,18 +130,39 @@ class SecurityRbacTest {
     }
 
     @Test
-    void onlyAdminCanCreateAccounts() throws Exception {
+    void onlyAdminManagesAccounts() throws Exception {
         String account = "{\"username\":\"nv_moi\",\"password\":\"mat-khau-thu\",\"fullName\":\"NV Mới\",\"role\":\"ROLE_STAFF\"}";
+        Long id = userRepository.findByUsername("staff").orElseThrow().getId();
+        List<Supplier<MockHttpServletRequestBuilder>> calls = List.of(
+                () -> get("/api/users"),
+                () -> post("/api/users").contentType(MediaType.APPLICATION_JSON).content(account),
+                () -> put("/api/users/" + id).contentType(MediaType.APPLICATION_JSON).content(account),
+                () -> patch("/api/users/" + id + "/active").param("active", "true"),
+                () -> put("/api/users/" + id + "/password").contentType(MediaType.APPLICATION_JSON).content(account));
 
-        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(account))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(account)
-                        .with(user("staff").authorities(new SimpleGrantedAuthority("ROLE_STAFF"))))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(account)
-                        .with(user("admin").authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("ROLE_STAFF"));
+        for (Supplier<MockHttpServletRequestBuilder> call : calls) {
+            mockMvc.perform(call.get()).andExpect(status().isUnauthorized());
+            for (String denied : new String[]{"ROLE_STAFF", "ROLE_KITCHEN", "ROLE_CUSTOMER"}) {
+                mockMvc.perform(call.get().with(role(denied))).andExpect(status().isForbidden());
+            }
+            mockMvc.perform(call.get().with(role("ROLE_ADMIN")))
+                    .andExpect(status().is2xxSuccessful())
+                    .andExpect(content().string(not(containsString("password"))));
+        }
+    }
+
+    @Test
+    void badAccountFieldsAreABadRequest() throws Exception {
+        String valid = "{\"username\":\"nv_moi\",\"password\":\"mat-khau-thu\",\"fullName\":\"NV Mới\",\"role\":\"ROLE_STAFF\"}";
+        for (String bad : new String[]{
+                valid.replace("mat-khau-thu", "7-ky-tu"),
+                valid.replace("mat-khau-thu", "x".repeat(65)),
+                valid.replace("nv_moi", "x".repeat(51)),
+                valid.replace("NV Mới", "  "),
+                valid.replace("\"ROLE_STAFF\"", "null")}) {
+            mockMvc.perform(post("/api/users").contentType(MediaType.APPLICATION_JSON).content(bad).with(role("ROLE_ADMIN")))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test
