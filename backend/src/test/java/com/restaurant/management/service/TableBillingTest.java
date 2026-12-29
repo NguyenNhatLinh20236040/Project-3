@@ -492,6 +492,48 @@ class TableBillingTest {
     }
 
     @Test
+    @DisplayName("Máy còn mở bàn cũ gửi món thì bị từ chối kèm tên bàn mới, không sinh hóa đơn ở bàn cũ")
+    @Transactional
+    void sendingToABillThatLeftTheTableIsRejected() {
+        Long id = orderService.createOrder(order(dish, 1), "staff").getId();
+        RestaurantTable target = newTable();
+        orderService.moveToTable(id, target.getId(), "staff");
+        CreateOrderRequest late = order(drink, 1);
+        late.setOpenOrderId(id);
+
+        assertThatThrownBy(() -> orderService.createOrder(late, "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đã sang " + target.getTableNumber());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+        assertThat(orderRepository.findByTableId(table.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Gửi món vào hóa đơn vừa thu tiền thì bị từ chối; gửi đúng hóa đơn đang mở thì được gộp")
+    @Transactional
+    void sendingToAPaidBillIsRejected() {
+        OrderDto bill = orderService.createOrder(order(dish, 1), "staff");
+        CreateOrderRequest next = order(drink, 1);
+        next.setOpenOrderId(bill.getId());
+        assertThat(orderService.createOrder(next, "staff").getId()).isEqualTo(bill.getId());
+
+        orderService.checkout(bill.getId(), pay(), "staff");
+        assertThatThrownBy(() -> orderService.createOrder(next, "staff"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("vừa thay đổi");
+        assertThat(orderRepository.findOpenByTableId(table.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Khách tự gọi món không dò được hóa đơn của bàn khác qua openOrderId")
+    @Transactional
+    void guestOrderIgnoresTheShownBill() {
+        Long other = orderService.createOrder(order(dish, 1), "staff").getId();
+        table = newTable();
+        CreateOrderRequest guest = order(drink, 1);
+        guest.setOpenOrderId(other);
+        assertThat(orderService.createCustomerOrder(guest).getTableNumber()).isEqualTo(table.getTableNumber());
+    }
+
+    @Test
     @DisplayName("Đổi bàn lưu lại ai đổi, từ bàn nào sang bàn nào")
     @Transactional
     void movingRecordsWhoAndWhere() {

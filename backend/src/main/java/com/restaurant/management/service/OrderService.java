@@ -73,6 +73,7 @@ public class OrderService {
                 && lockTable(request.getTableId()).getStatus() == RestaurantTable.TableStatus.RESERVED) {
             throw new BadRequestException("Bàn này đã được khách đặt trước, vui lòng chọn bàn trống khác");
         }
+        request.setOpenOrderId(null); // only the POS shows a bill
         request.setDiningSessionId(null); // a guest must not attach an order to another table's session
         OrderDto order = createOrder(request, "Đặt món trực tuyến");
         // Public endpoint: never return the table's whole bill or another guest's name and phone.
@@ -90,11 +91,14 @@ public class OrderService {
 
         if (request.getTableId() != null) {
             table = lockTable(request.getTableId());
+            Order openBill = orderRepository.findOpenByTableId(table.getId()).orElse(null);
+            if (request.getOpenOrderId() != null && (openBill == null || !openBill.getId().equals(request.getOpenOrderId()))) {
+                throw new BadRequestException(whereTheBillWent(request.getOpenOrderId(), table));
+            }
             table.setStatus(RestaurantTable.TableStatus.OCCUPIED);
             tableRepository.save(table);
 
             // One table keeps one open bill: later rounds are added to it.
-            Order openBill = orderRepository.findOpenByTableId(table.getId()).orElse(null);
             if (openBill != null) {
                 if (openBill.getNote() == null || openBill.getNote().isBlank()) {
                     openBill.setNote(request.getNote());
@@ -375,6 +379,15 @@ public class OrderService {
         releaseTable(order, DiningSessionStatus.CLOSED, "Thanh toán hóa đơn " + order.getOrderNumber(), actor);
 
         return toDto(orderRepository.save(order));
+    }
+
+    private String whereTheBillWent(Long shownOrderId, RestaurantTable shownTable) {
+        return orderRepository.findById(shownOrderId)
+                .filter(bill -> bill.getStatus() != Order.OrderStatus.PAID && bill.getStatus() != Order.OrderStatus.CANCELLED)
+                .map(Order::getTable)
+                .filter(table -> !table.getId().equals(shownTable.getId()))
+                .map(table -> "Hóa đơn đã sang " + table.getTableNumber() + ", hãy mở " + table.getTableNumber() + " để gọi thêm")
+                .orElse("Hóa đơn của bàn vừa thay đổi, vui lòng kiểm tra lại rồi gửi");
     }
 
     /** Guests change seats: the open bill, its dishes and its dining session follow them to a free table. */

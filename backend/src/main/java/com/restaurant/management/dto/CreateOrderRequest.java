@@ -19,6 +19,8 @@ import java.util.List;
 public class CreateOrderRequest {
     private Long tableId;
     private Long diningSessionId;
+    /** The bill the POS is showing for this table, null when it shows none. */
+    private Long openOrderId;
     @Builder.Default
     private Order.OrderType orderType = Order.OrderType.DINE_IN;
     @Size(max = 500, message = "Ghi chú đơn tối đa 500 ký tự")
