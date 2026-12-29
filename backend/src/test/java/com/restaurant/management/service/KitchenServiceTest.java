@@ -2,6 +2,7 @@ package com.restaurant.management.service;
 
 import com.restaurant.management.dto.*;
 import com.restaurant.management.entity.*;
+import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
@@ -163,6 +165,29 @@ class KitchenServiceTest {
         menuItemService.setAvailability(dish.getId(), false);
         assertThat(menuItemService.setAvailability(dish.getId(), false).getIsAvailable()).isFalse();
         assertThat(menuItemService.setAvailability(dish.getId(), true).getIsAvailable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Sửa món mà không đổi tình trạng thì giữ nguyên báo hết của bếp")
+    void editingADishKeepsItSoldOut() {
+        menuItemService.setAvailability(dish.getId(), false);
+        MenuItemDto edit = menuItemService.getMenuItemById(dish.getId());
+        edit.setIsAvailable(null);
+        edit.setCategoryId(categoryRepository.findAll().get(1).getId());
+
+        assertThat(menuItemService.updateMenuItem(dish.getId(), edit).getIsAvailable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Món đã có trong hóa đơn thì không xóa được, món chưa bán thì xóa được")
+    void soldDishCannotBeDeleted() {
+        send(newTable(), dish);
+        assertThatThrownBy(() -> menuItemService.deleteMenuItem(dish.getId()))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("đã có trong hóa đơn");
+
+        Long unsold = newDish(5).getId();
+        menuItemService.deleteMenuItem(unsold);
+        assertThat(menuItemRepository.existsById(unsold)).isFalse();
     }
 
     private Long send(RestaurantTable table, MenuItem item) {

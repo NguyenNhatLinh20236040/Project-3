@@ -14,6 +14,7 @@ import java.util.Optional;
 @Repository
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     List<OrderItem> findByOrderId(Long orderId);
+    boolean existsByMenuItemId(Long menuItemId);
     List<OrderItem> findByStatus(OrderItem.ItemStatus status);
 
     /** Dishes still to cook or carry; dishes of a paid bill stay while the payment is recent. */

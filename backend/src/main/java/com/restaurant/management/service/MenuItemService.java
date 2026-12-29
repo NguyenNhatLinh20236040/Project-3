@@ -3,9 +3,11 @@ package com.restaurant.management.service;
 import com.restaurant.management.dto.MenuItemDto;
 import com.restaurant.management.entity.Category;
 import com.restaurant.management.entity.MenuItem;
+import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.exception.ResourceNotFoundException;
 import com.restaurant.management.repository.CategoryRepository;
 import com.restaurant.management.repository.MenuItemRepository;
+import com.restaurant.management.repository.OrderItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +21,7 @@ public class MenuItemService {
 
     private final MenuItemRepository menuItemRepository;
     private final CategoryRepository categoryRepository;
+    private final OrderItemRepository orderItemRepository;
 
     public List<MenuItemDto> searchMenuItems(Long categoryId, String keyword, Boolean isSpicy, Boolean isVegetarian) {
         return menuItemRepository.searchMenuItems(categoryId, keyword, isSpicy, isVegetarian)
@@ -79,15 +82,10 @@ public class MenuItemService {
         if (!menuItemRepository.existsById(id)) {
             throw new ResourceNotFoundException("Không tìm thấy món ăn với ID: " + id);
         }
+        if (orderItemRepository.existsByMenuItemId(id)) {
+            throw new BadRequestException("Món đã có trong hóa đơn nên không xóa được, hãy tắt còn món để ngừng bán");
+        }
         menuItemRepository.deleteById(id);
-    }
-
-    @Transactional
-    public MenuItemDto toggleAvailability(Long id) {
-        MenuItem item = menuItemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món ăn với ID: " + id));
-        item.setIsAvailable(!item.getIsAvailable());
-        return toDto(menuItemRepository.save(item));
     }
 
     /** Says which state is wanted, so two people reporting the same dish do not cancel each other out. */

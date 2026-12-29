@@ -79,7 +79,7 @@ Không nên xem việc reservation được xác nhận là đồng nghĩa với
 4. Bấm nhầm thì hoàn tác một bước [4][5]. Chỉ bếp và admin đưa được món về "Chờ nấu".
 5. Món báo "Trễ" khi thời gian từ lúc gọi vượt thời gian chế biến của món cộng 10 phút xếp hàng. Mốc 10 phút là lựa chọn của dự án.
 6. Món bị hủy hẳn còn hiện gạch ngang 5 phút kèm người hủy và lý do.
-7. Bếp báo hết món hoặc mở bán lại ngay trên trang này [2]. Món đang đợi không tự hủy, hệ thống nêu các bàn cần báo khách.
+7. Bếp báo hết món hoặc mở bán lại ngay trên thẻ món [2]. Khi không còn thẻ nào của món đó, quản lý mở bán lại ở trang Thực đơn. Món đang đợi không tự hủy, hệ thống nêu các bàn cần báo khách.
 
 Màn hình tải lại mỗi 5 giây. Mỗi lần chuyển cả dòng món, chưa tách từng phần.
 
@@ -97,7 +97,7 @@ Khi có nhiều order đến gần nhau, hệ thống có thể dùng một sche
 - Món chưa gửi bếp: nhân viên sửa số lượng, ghi chú hoặc bỏ món ngay trên POS.
 - Món "Chờ nấu": nhân viên và admin hủy hẳn hoặc giảm số phần, bắt buộc ghi lý do. Lịch sử lưu người hủy, thời điểm và lý do.
 - Món "Đang nấu", "Chờ bưng" hoặc "Đã ra món": không hủy được.
-- Hủy hết món thì đơn bị hủy và bàn về Trống.
+- Hủy hết món thì đơn bị hủy và bàn về Trống, trừ khi bàn còn món đã trả tiền chưa ra.
 - Còn món chưa gửi bếp thì POS khóa thu tiền. Hóa đơn thay đổi đúng lúc thu tiền thì hệ thống từ chối và tải lại số mới.
 
 **Đổi bàn:** nhân viên hoặc admin chuyển cả hóa đơn đang mở sang một bàn Trống, từ Sơ đồ bàn. Bàn mới thành Có khách, màn hình bếp hiện bàn mới. Bàn cũ về Trống, trừ khi còn hóa đơn khác hoặc còn món đã trả tiền chưa ra; món đó vẫn ghi bàn cũ và nhân viên được nhắc. Hệ thống lưu ai đổi, lúc nào, từ bàn nào sang bàn nào. Máy POS còn mở bàn cũ được báo hóa đơn không còn ở bàn này, và chỉ gửi món tiếp khi nhân viên xác nhận gọi cho bàn đó. Khách phải quét lại mã QR ở bàn mới.

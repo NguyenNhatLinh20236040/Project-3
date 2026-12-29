@@ -48,12 +48,6 @@ public class MenuItemController {
         return ResponseEntity.ok(menuItemService.updateMenuItem(id, dto));
     }
 
-    @PatchMapping("/{id}/toggle-availability")
-    @Operation(summary = "Bật/Tắt trạng thái còn món (Admin/Staff)")
-    public ResponseEntity<MenuItemDto> toggleAvailability(@PathVariable Long id) {
-        return ResponseEntity.ok(menuItemService.toggleAvailability(id));
-    }
-
     @DeleteMapping("/{id}")
     @Operation(summary = "Xóa món ăn khỏi thực đơn (Admin)")
     public ResponseEntity<Void> deleteMenuItem(@PathVariable Long id) {

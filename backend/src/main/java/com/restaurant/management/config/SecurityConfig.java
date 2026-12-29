@@ -83,11 +83,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/reservations/lookup").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/orders/customer").permitAll()
 
-                // Staff + Admin Workspace operations (POS, Table status, Reservations, Quick stock toggle)
+                // Staff + Admin Workspace operations (POS, Table status, Reservations)
                 .requestMatchers(HttpMethod.GET, "/api/reservations", "/api/reservations/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/reservations/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tables/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
-                .requestMatchers(HttpMethod.PATCH, "/api/menu/*/toggle-availability").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/orders/table/*/active", "/api/orders/*").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/items", "/api/orders/*/checkout", "/api/orders/*/move", "/api/orders/items/*/cancel").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasAnyAuthority("ROLE_STAFF", "ROLE_ADMIN")

@@ -81,7 +81,7 @@ export default function OrderPosPage() {
     const timer = setInterval(() => {
       if (document.hidden) return;
       loadActiveOrder(currentTableId, billId, true);
-      menuApi.getMenuItems().then((items) => setMenuItems(items || [])).catch(() => {});
+      loadCategoriesAndMenu();
     }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [currentTableId, billId, refreshPaused]);
@@ -93,6 +93,7 @@ export default function OrderPosPage() {
         menuApi.getMenuItems(),
       ]);
       setCategories(cats || []);
+      setSelectedCategory((id) => (cats?.some((c) => c.id === id) ? id : null)); // it may have been deleted
       setMenuItems(items || []);
     } catch (err) {
       console.error('Failed to load menu', err);
@@ -468,7 +469,7 @@ export default function OrderPosPage() {
 
               <select
                 value={currentTableId}
-                disabled={loading}
+                disabled={loading || changingItem}
                 onChange={(e) => {
                   const targetId = e.target.value;
                   if (cartItems.length > 0) {
