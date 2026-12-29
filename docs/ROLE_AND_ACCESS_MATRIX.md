@@ -22,7 +22,7 @@ Role trong tài liệu là role nghiệp vụ. Việc ánh xạ sang JWT hoặc 
 | Thanh toán/đóng order | - | -/theo policy | - | C/U | C/U |
 | CRUD menu/category | - | - | - | - | C/R/U/D |
 | CRUD bàn/khu vực | - | - | - | - | C/R/U/D |
-| Quản lý user/role | - | - | - | - | C/R/U/D |
+| Quản lý user/role | - | - | - | - | C/R/U, khóa thay cho xóa |
 | Xem báo cáo | - | R giới hạn | R bếp | R doanh thu cần thiết | R |
 | Xem audit/history | - | R liên quan | R liên quan | R liên quan | R toàn bộ |
 
@@ -39,7 +39,11 @@ Backend phân quyền theo bốn nhóm trong [SecurityConfig.java](../backend/sr
 - **Công khai:** đăng nhập, xem thực đơn, danh mục và bàn, tạo và tra cứu đặt bàn, khách tự gọi món (`POST /api/orders/customer`).
 - **Bếp, nhân viên và admin:** xem màn hình bếp, đổi trạng thái món, báo hết món (`/api/kitchen/**`, `PATCH /api/orders/items/{id}/status`). Nhân viên không đưa được món về chờ nấu.
 - **Nhân viên và admin:** gọi món, hủy món, thanh toán, duyệt đặt bàn, đổi trạng thái bàn, báo hết món.
-- **Chỉ admin:** các API còn lại, gồm tạo tài khoản (`POST /api/auth/register`), quản lý thực đơn và bàn, lịch sử đơn, thống kê.
+- **Chỉ admin:** các API còn lại, gồm quản lý tài khoản (`/api/users`), quản lý thực đơn và bàn, lịch sử đơn, thống kê.
+
+**Tài khoản nội bộ:** khóa tài khoản, đổi vai trò hoặc đặt lại mật khẩu có hiệu lực ngay ở request kế tiếp, kể cả với phiên đang mở. Mỗi request nạp lại tài khoản từ database, và token mang dấu của mật khẩu lúc đăng nhập. Admin không tự khóa hay tự đổi vai trò của mình. Mật khẩu từ 8 đến 64 ký tự; NIST SP 800-63B yêu cầu 15 khi không có xác thực hai lớp, đây là điểm chưa đạt.
+
+**Người thao tác:** người mở đơn, gọi thêm, hủy món và thu tiền lấy từ tài khoản đăng nhập, không lấy từ dữ liệu client gửi lên.
 
 Role Cashier trong ma trận trên vẫn là **target**; hiện code có `ROLE_KITCHEN`, `ROLE_STAFF`, `ROLE_ADMIN` và `ROLE_CUSTOMER`.
 
@@ -63,7 +67,7 @@ Tên role cần thống nhất, ví dụ `CUSTOMER`, `STAFF`, `KITCHEN`, `CASHIE
 
 ## 6. Quy tắc thay đổi quyền
 
-- Thay đổi role phải được audit.
+- Thay đổi role phải được audit. **Chưa làm:** cần bảng lịch sử riêng.
 - Admin không nên tự xóa tài khoản đang tạo lịch sử tài chính nếu cần bảo toàn audit.
 - Permission kiểm tra ở backend trước thao tác ghi.
 - Khi một actor thao tác thay mặt khách, cần lưu actor nội bộ và thông tin khách liên quan.
