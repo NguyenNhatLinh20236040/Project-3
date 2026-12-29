@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { menuApi } from '../../api/menuApi';
+import { kitchenApi } from '../../api/kitchenApi';
 import CategoryModal from '../../components/CategoryModal';
 import { useToast } from '../../context/ToastContext';
 import { 
@@ -117,14 +118,11 @@ export default function MenuManagement() {
     }
   };
 
-  const handleToggleAvailability = async (id) => {
+  const handleToggleAvailability = async (dish) => {
     try {
-      await menuApi.toggleAvailability(id);
-      setMenuItems((prev) =>
-        prev.map((item) =>
-          item.id === id ? { ...item, isAvailable: !item.isAvailable } : item
-        )
-      );
+      // Send the wanted state: the kitchen may have changed it since this page loaded
+      const saved = await kitchenApi.setAvailability(dish.id, !dish.isAvailable);
+      setMenuItems((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
       showToast('Đã cập nhật trạng thái phục vụ của món!', 'success');
     } catch (err) {
       showToast('Cập nhật trạng thái thất bại: ' + err.message, 'error');
@@ -142,7 +140,8 @@ export default function MenuManagement() {
         price: Number(formData.price),
         imageUrl: formData.imageUrl,
         categoryId: Number(formData.categoryId),
-        isAvailable: formData.isAvailable,
+        // Unchanged is not sent, so saving an old form does not put a sold-out dish back on sale
+        isAvailable: editingItem?.isAvailable === formData.isAvailable ? null : formData.isAvailable,
         isSpicy: formData.isSpicy,
         isVegetarian: formData.isVegetarian,
         preparationTimeMinutes: Number(formData.preparationTimeMinutes),
@@ -306,7 +305,7 @@ export default function MenuManagement() {
                     </td>
                     <td className="p-4 text-center">
                       <button
-                        onClick={() => handleToggleAvailability(item.id)}
+                        onClick={() => handleToggleAvailability(item)}
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
                           item.isAvailable
                             ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -498,7 +497,6 @@ export default function MenuManagement() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
       {isCategoryOpen && (
         <CategoryModal
           categories={categories}
@@ -510,6 +508,7 @@ export default function MenuManagement() {
         />
       )}
 
+      {/* Delete Confirmation Modal */}
       {deletingItem && (
         <div
           role="dialog"

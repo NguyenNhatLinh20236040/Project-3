@@ -35,7 +35,6 @@ export default function KitchenPage() {
   const [loadError, setLoadError] = useState('');
   const [soldOutItem, setSoldOutItem] = useState(null);
   const lastRequest = useRef(0); // a reply that is not the newest one is out of date
-  const hasCategories = useRef(false);
 
   const load = useCallback(async () => {
     const request = ++lastRequest.current;
@@ -53,10 +52,9 @@ export default function KitchenPage() {
   const loadCategories = useCallback(async () => {
     try {
       const data = await menuApi.getCategories({ timeout: 4000 });
-      hasCategories.current = true;
       setCategories(data || []);
     } catch {
-      setCategories([]); // show the dishes anyway, the next refresh tries again
+      setCategories((shown) => shown ?? []); // show the dishes anyway, the next refresh tries again
     }
   }, []);
 
@@ -64,7 +62,7 @@ export default function KitchenPage() {
     const refresh = () => {
       if (document.hidden) return;
       load();
-      if (!hasCategories.current) loadCategories();
+      loadCategories();
     };
     refresh();
     const timer = setInterval(refresh, REFRESH_MS);
