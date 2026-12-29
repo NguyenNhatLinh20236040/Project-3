@@ -7,6 +7,7 @@ import VietQrModal from '../../components/VietQrModal';
 import CancelItemModal from '../../components/CancelItemModal';
 import BrandLogo from '../../components/common/BrandLogo';
 import { useToast } from '../../context/ToastContext';
+import { ITEM_STATUS } from '../../utils/itemStatus';
 import { 
   Search, 
   Plus, 
@@ -23,13 +24,6 @@ import {
   Send,
   AlertCircle
 } from 'lucide-react';
-
-const ITEM_STATUS = {
-  QUEUED: { label: 'Chờ nấu', next: 'COOKING', action: 'Bắt đầu nấu', chip: 'bg-amber-100 text-amber-800' },
-  COOKING: { label: 'Đang nấu', next: 'READY', action: 'Nấu xong', chip: 'bg-blue-100 text-blue-800' },
-  READY: { label: 'Chờ bưng', next: 'SERVED', action: 'Đã ra món', chip: 'bg-violet-100 text-violet-800' },
-  SERVED: { label: 'Đã ra món', chip: 'bg-emerald-100 text-emerald-800' },
-};
 
 export default function OrderPosPage() {
   const [searchParams] = useSearchParams();
