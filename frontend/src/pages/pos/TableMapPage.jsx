@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { tableApi } from '../../api/tableApi';
 import { orderApi } from '../../api/orderApi';
+import MoveTableModal from '../../components/MoveTableModal';
 import { useToast } from '../../context/ToastContext';
 import {
   Grid,
@@ -9,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   DollarSign,
+  ArrowRightLeft,
   FileText,
   Utensils,
   MapPin,
@@ -22,6 +24,7 @@ export default function TableMapPage() {
   const [selectedTable, setSelectedTable] = useState(null);
   const [activeOrder, setActiveOrder] = useState(null);
   const [loadingOrder, setLoadingOrder] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
 
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -93,6 +96,17 @@ export default function TableMapPage() {
 
   const handleGoToCheckout = (table, orderId) => {
     navigate(`/pos/order?tableId=${table.id}&orderId=${orderId}`);
+  };
+
+  const handleMove = async (target) => {
+    const moved = await orderApi.moveOrder(activeOrder.id, target.id).finally(loadTables);
+    showToast(
+      `Đã chuyển ${selectedTable.tableNumber} sang ${target.tableNumber}. Mời khách quét lại mã QR ở bàn mới.`,
+      'success',
+      6000
+    );
+    setSelectedTable({ ...target, status: 'OCCUPIED' });
+    setActiveOrder(moved);
   };
 
   const handleUpdateStatus = async (tableId, newStatus) => {
@@ -422,6 +436,13 @@ export default function TableMapPage() {
                         >
                           <DollarSign className="w-3.5 h-3.5" /> Thanh Toán
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsMoving(true)}
+                          className="col-span-2 min-h-11 px-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" /> Đổi Bàn
+                        </button>
                       </div>
                     </div>
                   ) : (
@@ -463,6 +484,10 @@ export default function TableMapPage() {
           )}
         </div>
       </div>
+
+      {isMoving && activeOrder && (
+        <MoveTableModal order={activeOrder} onMove={handleMove} onClose={() => setIsMoving(false)} />
+      )}
     </div>
   );
 }

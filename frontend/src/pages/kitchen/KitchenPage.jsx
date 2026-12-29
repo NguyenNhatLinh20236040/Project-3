@@ -6,6 +6,7 @@ import { orderApi } from '../../api/orderApi';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ITEM_STATUS } from '../../utils/itemStatus';
+import { openModal } from '../../utils/openModal';
 
 const REFRESH_MS = 5000;
 const HIDDEN_KEY = 'kitchenHiddenCategories';
@@ -18,11 +19,6 @@ const readHidden = () => {
   } catch {
     return [];
   }
-};
-
-// Defined once, so a later render cannot reopen a dialog that is closing
-const openModal = (el) => {
-  if (el && !el.open) el.showModal();
 };
 
 const place = (item) => item.tableNumber || 'Mang về';
