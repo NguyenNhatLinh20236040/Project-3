@@ -54,7 +54,7 @@ class KitchenServiceTest {
         RestaurantTable table = newTable();
         Long id = orderService.createOrder(CreateOrderRequest.builder().tableId(table.getId())
                 .items(List.of(AddOrderItemRequest.builder().menuItemId(dish.getId()).quantity(2).note("Không hành").build()))
-                .build()).getItems().get(0).getId();
+                .build(), "staff").getItems().get(0).getId();
 
         KitchenItemDto card = card(id);
         assertThat(card.getTableNumber()).isEqualTo(table.getTableNumber());
@@ -117,7 +117,7 @@ class KitchenServiceTest {
     void paidDishStaysUntilServedButNotForever() {
         Long id = send(newTable(), dish);
         Order order = orderRepository.findById(card(id).getOrderId()).orElseThrow();
-        orderService.checkout(order.getId(), CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build());
+        orderService.checkout(order.getId(), CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build(), "staff");
         assertThat(card(id).isPaid()).isTrue();
 
         order.setPaymentTime(LocalDateTime.now().minusHours(4));
@@ -167,7 +167,7 @@ class KitchenServiceTest {
 
     private Long send(RestaurantTable table, MenuItem item) {
         return orderService.createOrder(CreateOrderRequest.builder().tableId(table.getId())
-                .items(List.of(AddOrderItemRequest.builder().menuItemId(item.getId()).quantity(1).build())).build())
+                .items(List.of(AddOrderItemRequest.builder().menuItemId(item.getId()).quantity(1).build())).build(), "staff")
                 .getItems().get(0).getId();
     }
 

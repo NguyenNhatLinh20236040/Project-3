@@ -82,7 +82,7 @@ public class OrderSnapshotTest {
                 ))
                 .build();
 
-        OrderDto created = orderService.createOrder(request);
+        OrderDto created = orderService.createOrder(request, "staff");
         assertThat(created.getItems()).hasSize(1);
         assertThat(created.getItems().get(0).getMenuItemName()).isEqualTo("Mon An Ban Dau");
         assertThat(created.getItems().get(0).getPrice()).isEqualByComparingTo(new BigDecimal("100000.00"));
@@ -123,25 +123,25 @@ public class OrderSnapshotTest {
                 ))
                 .build();
 
-        OrderDto created = orderService.createOrder(request);
+        OrderDto created = orderService.createOrder(request, "staff");
 
         // Transition to PAID
-        orderService.checkout(created.getId(), CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build());
+        orderService.checkout(created.getId(), CheckoutRequest.builder().paymentMethod(Order.PaymentMethod.CASH).build(), "staff");
 
         AddOrderItemRequest addItemRequest = AddOrderItemRequest.builder()
                 .menuItemId(testMenuItem.getId())
                 .quantity(1)
                 .build();
 
-        assertThatThrownBy(() -> orderService.addItemsToOrder(created.getId(), List.of(addItemRequest)))
+        assertThatThrownBy(() -> orderService.addItemsToOrder(created.getId(), List.of(addItemRequest), "staff"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Không thể thêm món vào đơn hàng đã thanh toán hoặc đã hủy");
 
         // Transition another order to CANCELLED
-        OrderDto created2 = orderService.createOrder(request);
-        orderService.updateOrderStatus(created2.getId(), Order.OrderStatus.CANCELLED);
+        OrderDto created2 = orderService.createOrder(request, "staff");
+        orderService.updateOrderStatus(created2.getId(), Order.OrderStatus.CANCELLED, "staff");
 
-        assertThatThrownBy(() -> orderService.addItemsToOrder(created2.getId(), List.of(addItemRequest)))
+        assertThatThrownBy(() -> orderService.addItemsToOrder(created2.getId(), List.of(addItemRequest), "staff"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Không thể thêm món vào đơn hàng đã thanh toán hoặc đã hủy");
     }
@@ -161,7 +161,7 @@ public class OrderSnapshotTest {
                 ))
                 .build();
 
-        assertThatThrownBy(() -> orderService.createOrder(zeroRequest))
+        assertThatThrownBy(() -> orderService.createOrder(zeroRequest, "staff"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Số lượng món phải lớn hơn 0");
 
@@ -176,7 +176,7 @@ public class OrderSnapshotTest {
                 ))
                 .build();
 
-        assertThatThrownBy(() -> orderService.createOrder(negativeRequest))
+        assertThatThrownBy(() -> orderService.createOrder(negativeRequest, "staff"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Số lượng món phải lớn hơn 0");
     }

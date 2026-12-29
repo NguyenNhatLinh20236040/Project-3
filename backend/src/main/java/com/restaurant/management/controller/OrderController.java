@@ -45,8 +45,8 @@ public class OrderController {
 
     @PostMapping
     @Operation(summary = "Tạo đơn gọi món mới tại bàn")
-    public ResponseEntity<OrderDto> createOrder(@Valid @RequestBody CreateOrderRequest request) {
-        return new ResponseEntity<>(orderService.createOrder(request), HttpStatus.CREATED);
+    public ResponseEntity<OrderDto> createOrder(@Valid @RequestBody CreateOrderRequest request, Authentication authentication) {
+        return new ResponseEntity<>(orderService.createOrder(request, authentication.getName()), HttpStatus.CREATED);
     }
 
     @PostMapping("/customer")
@@ -59,16 +59,18 @@ public class OrderController {
     @Operation(summary = "Gọi thêm món vào đơn hàng hiện tại của bàn")
     public ResponseEntity<OrderDto> addItemsToOrder(
             @PathVariable Long orderId,
-            @Valid @RequestBody List<AddOrderItemRequest> items) {
-        return ResponseEntity.ok(orderService.addItemsToOrder(orderId, items));
+            @Valid @RequestBody List<AddOrderItemRequest> items,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.addItemsToOrder(orderId, items, authentication.getName()));
     }
 
     @PatchMapping("/{orderId}/status")
     @Operation(summary = "Cập nhật trạng thái đơn hàng")
     public ResponseEntity<OrderDto> updateOrderStatus(
             @PathVariable Long orderId,
-            @RequestParam Order.OrderStatus status) {
-        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, status));
+            @RequestParam Order.OrderStatus status,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.updateOrderStatus(orderId, status, authentication.getName()));
     }
 
     @PatchMapping("/items/{itemId}/status")
@@ -99,7 +101,8 @@ public class OrderController {
     @Operation(summary = "Thanh toán đơn hàng và giải phóng bàn")
     public ResponseEntity<OrderDto> checkout(
             @PathVariable Long orderId,
-            @Valid @RequestBody CheckoutRequest request) {
-        return ResponseEntity.ok(orderService.checkout(orderId, request));
+            @Valid @RequestBody CheckoutRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.checkout(orderId, request, authentication.getName()));
     }
 }
