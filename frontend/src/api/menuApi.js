@@ -1,7 +1,7 @@
 import axiosClient from './axiosClient';
 
 export const menuApi = {
-  getCategories: () => axiosClient.get('/categories'),
+  getCategories: (config) => axiosClient.get('/categories', config),
   getMenuItems: (params) => axiosClient.get('/menu', { params }),
   getMenuItemById: (id) => axiosClient.get(`/menu/${id}`),
   createMenuItem: (data) => axiosClient.post('/menu', data),

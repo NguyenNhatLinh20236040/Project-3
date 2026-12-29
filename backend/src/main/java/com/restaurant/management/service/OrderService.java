@@ -262,7 +262,8 @@ public class OrderService {
                 || (previousStatus == OrderItem.ItemStatus.COOKING && status == OrderItem.ItemStatus.READY)
                 || (previousStatus == OrderItem.ItemStatus.READY && status == OrderItem.ItemStatus.SERVED);
         boolean staleScreen = shown != null && shown != previousStatus;
-        if (staleScreen || (!nextStep && !undo)) {
+        boolean billCancelled = item.getOrder().getStatus() == Order.OrderStatus.CANCELLED;
+        if (billCancelled || staleScreen || (!nextStep && !undo)) {
             throw new BadRequestException("Món vừa đổi trạng thái hoặc bước này không hợp lệ, vui lòng tải lại");
         }
 
@@ -479,9 +480,8 @@ public class OrderService {
             }
         }
 
-        boolean foodPending = order.getStatus() == Order.OrderStatus.PAID && order.getItems().stream().anyMatch(i ->
-                i.getStatus() != OrderItem.ItemStatus.SERVED && i.getStatus() != OrderItem.ItemStatus.CANCELLED);
-        if (table != null && !foodPending) {
+        if (table != null && !orderItemRepository.existsPaidDishStillToServe(
+                table.getId(), LocalDateTime.now().minus(KitchenService.PAID_VISIBLE))) {
             table.setStatus(RestaurantTable.TableStatus.AVAILABLE);
             tableRepository.save(table);
         }

@@ -54,6 +54,8 @@ export default function OrderPosPage() {
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [changingItem, setChangingItem] = useState(false); // from a dish change until the new bill is on screen
+  const [tableKept, setTableKept] = useState(null); // after payment: is the table still taken? null until known
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paidOrderInfo, setPaidOrderInfo] = useState(null);
   const [error, setError] = useState('');
@@ -72,7 +74,7 @@ export default function OrderPosPage() {
 
   // Show dishes the kitchen has finished or sold out. Paused while an action is open: the amount on the QR must not move.
   const billId = currentOrder?.id;
-  const refreshPaused = loading || isQrModalOpen || paymentSuccess || Boolean(cancelingItem);
+  const refreshPaused = loading || changingItem || isQrModalOpen || paymentSuccess || Boolean(cancelingItem);
   useEffect(() => {
     if (!currentTableId || refreshPaused) return;
     const timer = setInterval(() => {
@@ -113,7 +115,7 @@ export default function OrderPosPage() {
     const request = ++lastBillLoad.current;
     let order = null;
     try {
-      order = await orderApi.getActiveOrderByTable(tableId);
+      order = await orderApi.getActiveOrderByTable(tableId, silent ? { timeout: 4000 } : undefined);
     } catch (err) {
       if (err.status !== 404) { // 404: no unpaid bill on this table
         if (!silent) setError('Không tải được hóa đơn của bàn: ' + err.message);
@@ -123,7 +125,7 @@ export default function OrderPosPage() {
     // The cashier has moved to another table, or something newer happened meanwhile
     if (shownTableId.current !== tableId || request !== lastBillLoad.current) return;
     setCurrentOrder(order);
-    if (!order || order.id !== billId) setDiscountPercent(0);
+    if (order?.id !== billId) setDiscountPercent(0);
   };
 
   const switchTable = (tableId) => {
@@ -161,7 +163,7 @@ export default function OrderPosPage() {
   const sentItems = currentOrder?.items || [];
   const unservedItems = sentItems.filter(isUnserved);
   const newItemCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
-  const canPay = currentOrder && newItemCount === 0 && !loading;
+  const canPay = currentOrder && newItemCount === 0 && !loading && !changingItem;
   const subtotal =
     Number(currentOrder?.totalAmount || 0) + cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const discountAmount = (subtotal * discountPercent) / 100;
@@ -190,34 +192,38 @@ export default function OrderPosPage() {
     } catch (err) {
       setError(err.message || 'Lỗi khi lưu đơn');
       showToast(err.message || 'Lỗi khi lưu đơn', 'error');
-      loadActiveOrder(currentTableId, currentOrder?.id); // the order may have been saved even if the reply was lost
+      await loadActiveOrder(currentTableId, currentOrder?.id); // the order may have been saved even if the reply was lost
     } finally {
       setLoading(false);
     }
   };
 
   const handleNextStatus = async (item) => {
+    setChangingItem(true);
     try {
       await orderApi.updateItemStatus(item.id, ITEM_STATUS[item.status].next, item.status);
     } catch (err) {
       showToast(err.message, 'error');
     }
-    loadActiveOrder(currentTableId, currentOrder?.id);
+    await loadActiveOrder(currentTableId, currentOrder?.id);
+    setChangingItem(false);
   };
 
   const handleCancelItem = async (quantity, reason) => {
+    setChangingItem(true);
     try {
       const order = await orderApi.cancelItem(cancelingItem.id, { quantity, reason });
       showToast(
-        order.status === 'CANCELLED' ? 'Đã hủy món cuối cùng, đơn được đóng và bàn về Trống' : 'Đã hủy món',
+        order.status === 'CANCELLED' ? 'Đã hủy món cuối cùng, đơn được đóng' : 'Đã hủy món',
         'success'
       );
     } catch (err) {
       showToast(err.message, 'error');
     }
     setCancelingItem(null);
-    loadActiveOrder(currentTableId, currentOrder?.id);
     loadTables();
+    await loadActiveOrder(currentTableId, currentOrder?.id);
+    setChangingItem(false);
   };
 
   // Checkout handling
@@ -241,11 +247,14 @@ export default function OrderPosPage() {
       setPaidOrderInfo(paidOrder);
       setPaymentSuccess(true);
       setCurrentOrder(null);
+      setDiscountPercent(0);
+      setTableKept(null);
+      tableApi.getTableById(paidOrder.tableId).then((t) => setTableKept(t.status === 'OCCUPIED')).catch(() => {});
       showToast('Thanh toán đơn hàng thành công!', 'success');
     } catch (err) {
       setError(err.message || 'Thanh toán thất bại');
       showToast(err.message || 'Thanh toán thất bại', 'error');
-      loadActiveOrder(currentTableId, currentOrder?.id);
+      await loadActiveOrder(currentTableId, currentOrder?.id);
     } finally {
       setLoading(false);
     }
@@ -299,12 +308,14 @@ export default function OrderPosPage() {
           </div>
           <div>
             <h2 className="font-display text-2xl font-bold text-slate-900">Thanh Toán Hoàn Tất!</h2>
-            {paidOrderInfo.items.some(isUnserved) ? (
+            {tableKept ? (
               <p className="no-print mt-2 px-3 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-semibold">
                 Bàn vẫn giữ Có khách vì còn món chưa ra. Khi khách đi, bấm Bàn Trống ở Sơ đồ bàn.
               </p>
             ) : (
-              <p className="no-print text-xs text-slate-500 mt-1">Bàn đã được giải phóng sang trạng thái Trống</p>
+              <p className="no-print min-h-4 text-xs text-slate-500 mt-1">
+                {tableKept === false && 'Bàn đã được giải phóng sang trạng thái Trống'}
+              </p>
             )}
           </div>
 
@@ -512,6 +523,7 @@ export default function OrderPosPage() {
                                 type="button"
                                 // The same spot becomes the next step, so ignore the second half of a double click
                                 onClick={(e) => e.detail < 2 && handleNextStatus(item)}
+                                disabled={changingItem}
                                 className="min-h-8 px-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-[11px] font-bold whitespace-nowrap transition-colors"
                               >
                                 {status.action}

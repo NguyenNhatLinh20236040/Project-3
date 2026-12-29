@@ -74,7 +74,7 @@
 **Interfaces:**
 - Produces: `OrderItem.ItemStatus.READY` (đặt giữa `COOKING` và `SERVED`); `Role.ROLE_KITCHEN`; chữ ký `updateOrderItemStatus(Long, ItemStatus, String)` giữ nguyên.
 
-- [ ] **Step 1: Viết test trượt.** Trong `TableBillingTest`, thay `dishStatusOnlyMovesForwardOneStep` bằng:
+- [x] **Step 1: Viết test trượt.** Trong `TableBillingTest`, thay `dishStatusOnlyMovesForwardOneStep` bằng:
 
 ```java
 @Test
@@ -122,34 +122,34 @@ Thêm ba test:
 
 Các test cũ thu tiền khi món còn chờ rồi đòi bàn `AVAILABLE` phải cho món ra hết trước khi thu. Không nới khẳng định.
 
-- [ ] **Step 2: Viết test quyền trượt.** Trong `SecurityRbacTest`, thêm `kitchenOnlyCooks()` với authority `ROLE_KITCHEN`:
+- [x] **Step 2: Viết test quyền trượt.** Trong `SecurityRbacTest`, thêm `kitchenOnlyCooks()` với authority `ROLE_KITCHEN`:
   - `PATCH /api/orders/items/{id}/status?status=COOKING` với món thật đang `QUEUED` → 200
   - đi tiếp `READY`, `SERVED` → 200
   - món khác đang `COOKING`, `status=QUEUED`: bếp 200, admin 200, **nhân viên 403**
   - `POST /api/orders`, `POST /api/orders/1/checkout`, `POST /api/orders/items/1/cancel`, `PATCH /api/orders/1/status?status=SERVED`, `GET /api/reservations` → 403
   - Tạo món thật bằng `orderRepository.save` với một `OrderItem` gắn vào đơn.
 
-- [ ] **Step 3: Chạy, xác nhận trượt.** `./gradlew test --tests "*TableBillingTest" --tests "*SecurityRbacTest"`. Expected: lỗi biên dịch vì chưa có `READY`.
+- [x] **Step 3: Chạy, xác nhận trượt.** `./gradlew test --tests "*TableBillingTest" --tests "*SecurityRbacTest"`. Expected: lỗi biên dịch vì chưa có `READY`.
 
-- [ ] **Step 4: Sửa `OrderService`.**
+- [x] **Step 4: Sửa `OrderService`.**
   - Bước tiến: `QUEUED→COOKING→READY→SERVED`. Bước lùi: `COOKING→QUEUED`, `READY→COOKING`, lý do lịch sử `"Hoàn tác"`.
   - Mọi bước khác: `BadRequestException("Món vừa đổi trạng thái hoặc bước này không hợp lệ, vui lòng tải lại")`.
   - `updateOrderStatus`: thêm `READY` vào điều kiện cấm hủy đơn.
   - Trạng thái đơn chưa trả đi theo món, tính ở một hàm dùng cho đổi trạng thái món, hủy món và gọi thêm: mọi món còn lại đã ra → `SERVED`; có món đã bắt đầu → `PREPARING`; còn lại → `PENDING`. Có đổi thì ghi lịch sử đơn.
   - `releaseTable`: vẫn đóng phiên ăn, nhưng khi thu tiền mà còn món `QUEUED/COOKING/READY` thì giữ bàn `OCCUPIED`.
 
-- [ ] **Step 5: Quyền.**
+- [x] **Step 5: Quyền.**
   - `SecurityConfig`: tách `PATCH /api/orders/items/*/status` cho `ROLE_KITCHEN, ROLE_STAFF, ROLE_ADMIN`; `PATCH /api/orders/*/status` giữ nguyên.
   - `OrderController.updateOrderItemStatus`: tài khoản `ROLE_STAFF` mà `status == QUEUED` thì ném `AccessDeniedException("Chỉ bếp hoặc quản lý đưa món về Chờ nấu")`.
   - `GlobalExceptionHandler`: thêm handler `AccessDeniedException` trả 403 theo mẫu `ErrorResponse` sẵn có.
 
-- [ ] **Step 6: Tài khoản mẫu.** `DataInitializer`: thêm user `kitchen`, họ tên "Bếp Trưởng", `ROLE_KITCHEN`, mật khẩu mẫu giống hai tài khoản kia. Database MySQL đã có dữ liệu sẽ không tự có tài khoản này.
+- [x] **Step 6: Tài khoản mẫu.** `DataInitializer`: thêm user `kitchen`, họ tên "Bếp Trưởng", `ROLE_KITCHEN`, mật khẩu mẫu giống hai tài khoản kia. Database MySQL đã có dữ liệu sẽ không tự có tài khoản này.
 
-- [ ] **Step 7: POS hiểu `READY`.** `ITEM_STATUS` ghi rõ bước kế tiếp: `QUEUED` → `COOKING` "Bắt đầu nấu"; `COOKING` → `READY` "Nấu xong"; `READY` nhãn "Chờ bưng" → `SERVED` "Đã ra món"; `SERVED` nhãn "Đã ra món". `handleNextStatus` dùng giá trị này.
+- [x] **Step 7: POS hiểu `READY`.** `ITEM_STATUS` ghi rõ bước kế tiếp: `QUEUED` → `COOKING` "Bắt đầu nấu"; `COOKING` → `READY` "Nấu xong"; `READY` nhãn "Chờ bưng" → `SERVED` "Đã ra món"; `SERVED` nhãn "Đã ra món". `handleNextStatus` dùng giá trị này.
 
-- [ ] **Step 8: Chạy toàn bộ `./gradlew test`, `npm run build`.** Expected: 0 failed, build được. Mở POS, đưa một món qua đủ 4 trạng thái.
+- [x] **Step 8: Chạy toàn bộ `./gradlew test`, `npm run build`.** Expected: 0 failed, build được. Mở POS, đưa một món qua đủ 4 trạng thái.
 
-- [ ] **Step 9: Commit** `feat: add ready dishes, undo and a kitchen role`
+- [x] **Step 9: Commit** `feat: add ready dishes, undo and a kitchen role`
 
 ---
 
@@ -168,7 +168,7 @@ Các test cũ thu tiền khi món còn chờ rồi đòi bàn `AVAILABLE` phải
   - `KitchenItemDto`: `Long id, Long menuItemId, String name, String categoryName, Integer quantity, String note, ItemStatus status, Long orderId, String orderNumber, String tableNumber` (null khi không gắn bàn), `LocalDateTime sentAt, long waitingMinutes, Long readyMinutes` (chỉ có khi `READY`)`, boolean late, boolean paid, boolean available, String cancelledBy, String cancelReason`
   - `MenuItemService.setAvailability(Long id, boolean available)`
 
-- [ ] **Step 1: Viết `KitchenServiceTest`** (`@SpringBootTest`, `@Transactional`, helper tạo bàn/món như `TableBillingTest`). Mỗi ý là một test:
+- [x] **Step 1: Viết `KitchenServiceTest`** (`@SpringBootTest`, `@Transactional`, helper tạo bàn/món như `TableBillingTest`). Mỗi ý là một test:
 
 | Test | Khẳng định |
 |---|---|
@@ -186,29 +186,29 @@ Các test cũ thu tiền khi món còn chờ rồi đòi bàn `AVAILABLE` phải
 
 Lùi giờ bằng cách sửa `occurredAt` của dòng lịch sử rồi lưu lại.
 
-- [ ] **Step 2: Thêm vào `SecurityRbacTest`:** `GET /api/kitchen/items` → khách 401, `ROLE_CUSTOMER` 403, Bếp và nhân viên 200.
+- [x] **Step 2: Thêm vào `SecurityRbacTest`:** `GET /api/kitchen/items` → khách 401, `ROLE_CUSTOMER` 403, Bếp và nhân viên 200.
 
-- [ ] **Step 3: Chạy, xác nhận trượt** vì chưa có lớp.
+- [x] **Step 3: Chạy, xác nhận trượt** vì chưa có lớp.
 
-- [ ] **Step 4: Truy vấn.**
+- [x] **Step 4: Truy vấn.**
   - `OrderItemRepository.findForKitchen(LocalDateTime paidAfter)`: `JOIN FETCH` đơn, `LEFT JOIN FETCH` bàn; món `QUEUED/COOKING/READY`; đơn khác `CANCELLED`; nếu đơn `PAID` thì `paymentTime >= :paidAfter`.
   - `OrderItemRepository.findCancelledSince(LocalDateTime since)`: món `CANCELLED` có dòng lịch sử `toStatus = 'CANCELLED'` từ `since`.
   - `OrderItemStatusHistoryRepository.findByOrderItemIdInOrderByOccurredAtAsc(List<Long> ids)`: lấy lịch sử một lần, không truy vấn từng món.
 
-- [ ] **Step 5: `KitchenService.getItems()`** (`@Transactional(readOnly = true)`).
+- [x] **Step 5: `KitchenService.getItems()`** (`@Transactional(readOnly = true)`).
   - `sentAt`: dòng lịch sử có `fromStatus` null, không có thì `order.createdAt`.
   - `readyMinutes`: tính từ dòng lịch sử `toStatus = READY` mới nhất.
   - Số phút và `late` tính ở server, để đồng hồ máy bếp sai cũng không ảnh hưởng.
   - Sắp xếp theo `sentAt`, rồi `id`.
   - Hằng số: `QUEUE_ALLOWANCE = 10 phút`, `CANCELLED_VISIBLE = 5 phút`, `PAID_VISIBLE = 3 giờ` kèm comment `shortcut:` nêu giới hạn.
 
-- [ ] **Step 6: Gộp truy vấn.** Thêm `spring.jpa.properties.hibernate.default_batch_fetch_size=50` vào `application.properties`.
+- [x] **Step 6: Gộp truy vấn.** Thêm `spring.jpa.properties.hibernate.default_batch_fetch_size=50` vào `application.properties`.
 
-- [ ] **Step 7: Controller, `setAvailability`, và quyền `/api/kitchen/**`** đặt trước dòng `/api/**`.
+- [x] **Step 7: Controller, `setAvailability`, và quyền `/api/kitchen/**`** đặt trước dòng `/api/**`.
 
-- [ ] **Step 8: Chạy toàn bộ `./gradlew test`.** Expected: 0 failed.
+- [x] **Step 8: Chạy toàn bộ `./gradlew test`.** Expected: 0 failed.
 
-- [ ] **Step 9: Commit** `feat: add the kitchen queue api`
+- [x] **Step 9: Commit** `feat: add the kitchen queue api`
 
 ---
 
@@ -222,9 +222,9 @@ Lùi giờ bằng cách sửa `occurredAt` của dòng lịch sử rồi lưu l�
 - Consumes: API của Task 1 và 2; `orderApi.updateItemStatus(itemId, status)`
 - Produces: `workspaceHome(role): string` → admin `/admin/dashboard`, nhân viên `/pos/tables`, bếp `/kitchen`, còn lại `/`; `kitchenApi.getItems()`, `kitchenApi.setAvailability(menuItemId, available)`
 
-- [ ] **Step 1: Điều hướng.** Thay 4 chỗ đang tự chọn trang chủ theo vai trò bằng `workspaceHome`. Khung nội bộ nhận thêm `ROLE_KITCHEN`; các trang `/pos/*` bọc thêm lớp chỉ cho nhân viên và admin. Menu: mục "Màn Hình Bếp" cho cả ba vai trò; Bếp chỉ thấy mục này, nhãn vai trò "Nhân viên bếp". Trang đăng nhập thêm nút nhanh "Bếp".
+- [x] **Step 1: Điều hướng.** Thay 4 chỗ đang tự chọn trang chủ theo vai trò bằng `workspaceHome`. Khung nội bộ nhận thêm `ROLE_KITCHEN`; các trang `/pos/*` bọc thêm lớp chỉ cho nhân viên và admin. Menu: mục "Màn Hình Bếp" cho cả ba vai trò; Bếp chỉ thấy mục này, nhãn vai trò "Nhân viên bếp". Trang đăng nhập thêm nút nhanh "Bếp".
 
-- [ ] **Step 2: Bố cục `KitchenPage`.**
+- [x] **Step 2: Bố cục `KitchenPage`.**
 
 ```text
 Màn hình bếp            [Theo món | Theo bàn]   Cập nhật 18:42:05
@@ -247,7 +247,7 @@ CHỜ NẤU (3)          ĐANG NẤU (2)          CHỜ BƯNG (1)
   - Lọc danh mục: lấy từ `menuApi.getCategories()`, lưu danh mục bị ẩn vào `localStorage`. Danh mục mới mặc định hiện. Đang ẩn thì luôn hiện dòng "Đang ẩn N món thuộc danh mục khác".
   - Dưới 1024px xếp một cột theo thứ tự Chờ nấu, Đang nấu, Chờ bưng.
 
-- [ ] **Step 3: Hành vi.**
+- [x] **Step 3: Hành vi.**
   - Tải khi mở trang và mỗi 5 giây, bỏ qua khi `document.hidden`; tải ngay khi quay lại tab.
   - Khóa nút của món đang xử lý; bỏ qua lần bấm thứ hai của bấm đúp (`e.detail < 2`) vì thẻ khác có thể trượt vào đúng chỗ.
   - Bỏ kết quả tải đã gửi trước một thao tác, để thẻ không nhảy ngược.
@@ -255,9 +255,9 @@ CHỜ NẤU (3)          ĐANG NẤU (2)          CHỜ BƯNG (1)
   - Tải lỗi: giữ danh sách, hiện `role="alert"` "Mất kết nối, đang hiện dữ liệu lúc HH:mm:ss".
   - Trống: "Không có món nào đang chờ".
 
-- [ ] **Step 4: `npm run build` và `npm run lint`.** Expected: build được, không có cảnh báo mới.
+- [x] **Step 4: `npm run build` và `npm run lint`.** Expected: build được, không có cảnh báo mới.
 
-- [ ] **Step 5: Thử trên trình duyệt với backend thật.** Chụp ảnh ở 390, 768, 1024, 1366px. Kiểm tra từng ý:
+- [x] **Step 5: Thử trên trình duyệt với backend thật.** Chụp ảnh ở 390, 768, 1024, 1366px. Kiểm tra từng ý:
   - Đăng nhập bếp vào thẳng `/kitchen`; gõ `/pos/tables` hoặc `/admin/menu` bị đưa về `/kitchen`.
   - Gọi món ở POS, món hiện ở bếp trong 5 giây. Đi hết 4 trạng thái và hoàn tác.
   - Bấm đúp chỉ gửi một request.
@@ -267,7 +267,7 @@ CHỜ NẤU (3)          ĐANG NẤU (2)          CHỜ BƯNG (1)
   - Tắt backend: danh sách còn nguyên và có cảnh báo; bật lại thì tự hồi phục hoặc về trang đăng nhập.
   - Dùng hết được bằng bàn phím; trang không cuộn ngang.
 
-- [ ] **Step 6: Commit** `feat: add the kitchen screen`
+- [x] **Step 6: Commit** `feat: add the kitchen screen`
 
 ---
 
@@ -275,18 +275,18 @@ CHỜ NẤU (3)          ĐANG NẤU (2)          CHỜ BƯNG (1)
 
 **Files:** Modify `frontend/src/pages/pos/OrderPosPage.jsx`
 
-- [ ] **Step 1: Tải lại định kỳ.** Mỗi 5 giây tải lại hóa đơn của bàn đang mở và thực đơn, để thấy món vừa xong và món vừa hết.
+- [x] **Step 1: Tải lại định kỳ.** Mỗi 5 giây tải lại hóa đơn của bàn đang mở và thực đơn, để thấy món vừa xong và món vừa hết.
   - Gọi `loadActiveOrder(currentTableId, currentOrder?.id)` để giữ món chưa gửi và mức giảm giá.
   - Tạm dừng khi `document.hidden`, đang gửi hoặc thu tiền, đang mở mã QR hay hộp hủy món, và ở màn hình phiếu thanh toán.
   - Bỏ kết quả cũ về sau một thao tác. Lỗi khi tải định kỳ thì giữ nguyên màn hình, không hiện báo lỗi đỏ mỗi 5 giây.
-- [ ] **Step 2: Cảnh báo cạnh nút thu tiền** khi còn món `QUEUED`, `COOKING` hoặc `READY`, nêu tên và số phần: "Chưa ra: 1× Bò bít tết (đang nấu), 2× Gỏi cuốn (chờ nấu). Khách không đợi thì hủy món chờ nấu trước khi thu." Không khóa nút.
-- [ ] **Step 3: Phiếu sau thanh toán.** Còn món chưa ra: "Bàn vẫn giữ Có khách vì còn món chưa ra. Khi khách đi, bấm Bàn Trống ở Sơ đồ bàn." Đã ra hết: giữ câu "Bàn đã được giải phóng" như hiện nay. Hai câu này không in.
-- [ ] **Step 4: Thử trên trình duyệt.**
+- [x] **Step 2: Cảnh báo cạnh nút thu tiền** khi còn món `QUEUED`, `COOKING` hoặc `READY`, nêu tên và số phần: "Chưa ra: 1× Bò bít tết (đang nấu), 2× Gỏi cuốn (chờ nấu). Khách không đợi thì hủy món chờ nấu trước khi thu." Không khóa nút.
+- [x] **Step 3: Phiếu sau thanh toán.** Còn món chưa ra: "Bàn vẫn giữ Có khách vì còn món chưa ra. Khi khách đi, bấm Bàn Trống ở Sơ đồ bàn." Đã ra hết: giữ câu "Bàn đã được giải phóng" như hiện nay. Hai câu này không in.
+- [x] **Step 4: Thử trên trình duyệt.**
   - Bếp bấm "Nấu xong": POS đổi thành "Chờ bưng" trong 5 giây; món chưa gửi, ghi chú đang gõ và giảm giá còn nguyên.
   - Bếp báo hết món: món bị khóa trên POS trong 5 giây.
   - Mở mã QR rồi cho khách gọi thêm: số tiền trên QR không đổi, xác nhận thì bị từ chối và hiện tổng mới.
   - Trả tiền khi còn món chờ: thu được, bàn vẫn Có khách, món ở bếp có nhãn "Đã thanh toán"; bấm Trống được.
-- [ ] **Step 5:** Build, lint, commit `feat: refresh the POS bill and name unserved dishes before payment`
+- [x] **Step 5:** Build, lint, commit `feat: refresh the POS bill and name unserved dishes before payment`
 
 ---
 
@@ -294,14 +294,14 @@ CHỜ NẤU (3)          ĐANG NẤU (2)          CHỜ BƯNG (1)
 
 **Files:** Modify `docs/STATE_MACHINES.md`, `ROLE_AND_ACCESS_MATRIX.md`, `BUSINESS_WORKFLOWS.md`, `DATABASE_SCHEMA.md`, `DOMAIN_MODEL.md`, `ARCHITECTURE.md`, `README.md`; bản chỉ ở máy: `KICH_BAN_DEMO_BAO_VE.md`, `SO_TAY_VAN_DAP_CODEBASE.md`
 
-- [ ] **Step 1:** Sửa trạng thái món và đơn, quyền của Bếp, luồng bếp, trạng thái bàn khi thu tiền sớm, API mới. `BUSINESS_WORKFLOWS.md` ghi kèm nguồn ở cuối plan này. Trong `KICH_BAN_DEMO_BAO_VE.md`:
+- [x] **Step 1:** Sửa trạng thái món và đơn, quyền của Bếp, luồng bếp, trạng thái bàn khi thu tiền sớm, API mới. `BUSINESS_WORKFLOWS.md` ghi kèm nguồn ở cuối plan này. Trong `KICH_BAN_DEMO_BAO_VE.md`:
   - Thêm cảnh bếp; cho món ra hết trước khi thu tiền để bàn về Trống.
   - Viết lại đoạn "Thứ nhất" ở phần kết (đang hứa KDS dùng WebSocket, có âm báo, không polling): KDS đã có, phần còn lại cho đồ án là đẩy tức thì và điều phối món.
   - Thêm câu trả lời: vì sao tải lại 5 giây thay vì WebSocket, và vì sao `kitchen_tickets` chưa dùng.
-- [ ] **Step 2:** Tìm lại chỗ sót: `grep -rnE "QUEUED|COOKING|chưa có màn hình" docs README.md`. Chỉ `BAO_CAO_PROJECT_3.md` được phép còn nội dung cũ.
-- [ ] **Step 3:** Chạy lại toàn bộ test, build, lint và một lượt demo: đặt bàn → nhận bàn → gọi món → bếp nấu → bưng → thu tiền → dashboard.
-- [ ] **Step 4:** Một reviewer độc lập soát cả nhánh; sửa lỗi Critical và Important, mỗi lỗi có test trượt trước.
-- [ ] **Step 5:** Commit `docs: describe the kitchen workflow`
+- [x] **Step 2:** Tìm lại chỗ sót: `grep -rnE "QUEUED|COOKING|chưa có màn hình" docs README.md`. Chỉ `BAO_CAO_PROJECT_3.md` được phép còn nội dung cũ.
+- [x] **Step 3:** Chạy lại toàn bộ test, build, lint và một lượt demo: đặt bàn → nhận bàn → gọi món → bếp nấu → bưng → thu tiền → dashboard.
+- [x] **Step 4:** Một reviewer độc lập soát cả nhánh; sửa lỗi Critical và Important, mỗi lỗi có test trượt trước.
+- [x] **Step 5:** Commit `docs: describe the kitchen workflow`
 
 ## Không làm
 
@@ -315,6 +315,15 @@ Tách từng phần, hoàn tác món đã ra, âm báo ([2] có, để sau buổ
 - Tài khoản mẫu `kitchen` chỉ tự có trên database mới.
 - Frontend không có test tự động, chỉ kiểm tra trên trình duyệt.
 - Chưa chạy trên MySQL.
+- Đơn không gắn bàn không có khóa: nấu và hủy cùng lúc có thể cùng thành công. Có từ trước, hiện không màn hình nào tạo loại đơn này.
+- Món đã trả tiền mà không ai bấm "Đã ra món" giữ bàn ở "Có khách" tới 3 giờ, nhân viên vẫn bấm Trống được.
+
+## Thay đổi khi làm
+
+- `PATCH /api/orders/items/{id}/status` nhận thêm `from` (trạng thái đang hiện), để máy hiển thị cũ không vô tình hoàn tác.
+- Bàn "Có khách" không bị lịch đặt bàn đổi trạng thái, kể cả khi khách đã trả tiền.
+- Trạng thái bàn khi thu hoặc hủy xét mọi món đã trả tiền chưa ra của bàn, không chỉ hóa đơn vừa đóng.
+- POS khóa nút thu tiền từ lúc đổi hoặc hủy món đến khi hóa đơn mới hiện ra.
 
 ## Nguồn
 

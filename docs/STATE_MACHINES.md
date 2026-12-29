@@ -47,8 +47,8 @@ Không nên cho client tự đặt bất kỳ status nào; backend cần kiểm 
 ### Đang áp dụng
 
 - Bàn còn đơn chưa thanh toán luôn ở `OCCUPIED`. Đổi tay sang trạng thái khác bị từ chối (HTTP 400).
-- Đặt, duyệt hoặc hủy lịch hẹn không đổi trạng thái của bàn còn đơn chưa thanh toán.
-- Bàn về `AVAILABLE` khi đơn mở cuối cùng được thanh toán hoặc hủy.
+- Đặt, duyệt hoặc hủy lịch hẹn không đổi trạng thái của bàn đang `OCCUPIED`, kể cả khi khách đã trả tiền.
+- Bàn về `AVAILABLE` khi đơn mở cuối cùng được thanh toán hoặc hủy, trừ khi bàn còn món đã trả tiền chưa ra (trong 3 giờ gần đây). Khi đó nhân viên trả bàn bằng tay.
 
 **To validate:** thêm `CLEANING`, `BLOCKED`, `OUT_OF_SERVICE` hay không.
 

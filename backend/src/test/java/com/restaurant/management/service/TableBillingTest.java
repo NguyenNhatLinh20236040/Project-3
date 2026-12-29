@@ -82,6 +82,7 @@ class TableBillingTest {
         OrderDto first = orderService.createOrder(order(dish, 1));
         Order leftover = orderRepository.save(Order.builder().orderNumber("ORD-" + UUID.randomUUID())
                 .table(table).createdAt(LocalDateTime.now().minusHours(1)).build());
+        serve(first.getItems().get(0).getId());
 
         orderService.checkout(first.getId(), pay());
         assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
@@ -305,6 +306,56 @@ class TableBillingTest {
             tableService.updateTableStatus(table.getId(), RestaurantTable.TableStatus.AVAILABLE);
             assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
         }
+    }
+
+    @Test
+    @DisplayName("Khách trả tiền sớm còn đợi món: lịch đặt của người khác không lấy mất bàn")
+    @Transactional
+    void reservationDoesNotTakeTheTableOfGuestsStillWaiting() {
+        orderService.checkout(orderService.createOrder(order(dish, 1)).getId(), pay());
+        ReservationRequest request = new ReservationRequest();
+        request.setCustomerName("Khách mai");
+        request.setCustomerPhone("0900000000");
+        request.setGuestCount(2);
+        request.setReservationTime(LocalDateTime.now().plusDays(1));
+        request.setTableId(table.getId());
+
+        Long id = reservationService.createReservation(request).getId();
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+        reservationService.updateReservationStatus(id, Reservation.ReservationStatus.CANCELLED, null);
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+    }
+
+    @Test
+    @DisplayName("Món của hóa đơn trả sớm chưa ra thì hóa đơn sau thu hay hủy cũng không trả bàn")
+    @Transactional
+    void laterBillDoesNotFreeTheTableWhileEarlierFoodIsPending() {
+        Long earlyDish = orderService.createOrder(order(dish, 1)).getItems().get(0).getId();
+        orderService.checkout(orderService.getActiveOrderByTableId(table.getId()).getId(), pay());
+
+        Long dropped = orderService.createOrder(order(drink, 1)).getItems().get(0).getId();
+        orderService.cancelOrderItem(dropped, cancel(1, "Khách đổi ý"), "staff");
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+
+        OrderDto second = orderService.createOrder(order(drink, 1));
+        serve(second.getItems().get(0).getId());
+        orderService.checkout(second.getId(), pay());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.OCCUPIED);
+
+        serve(earlyDish);
+        OrderDto third = orderService.createOrder(order(drink, 1));
+        serve(third.getItems().get(0).getId());
+        orderService.checkout(third.getId(), pay());
+        assertThat(tableStatus()).isEqualTo(RestaurantTable.TableStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Không nấu món của đơn đã hủy")
+    @Transactional
+    void dishOfACancelledBillCannotBeCooked() {
+        OrderDto bill = orderService.createOrder(order(dish, 1));
+        orderService.updateOrderStatus(bill.getId(), Order.OrderStatus.CANCELLED);
+        assertRejected(bill.getItems().get(0).getId(), OrderItem.ItemStatus.COOKING);
     }
 
     @Test

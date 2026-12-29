@@ -95,9 +95,9 @@ public class ReservationService {
         return toDto(reservationRepository.save(reservation));
     }
 
-    /** A table with an unpaid bill stays OCCUPIED, whatever happens to its reservations. */
+    /** Seated guests keep their table, paid or not, whatever happens to its reservations; staff free it when they leave. */
     private void changeTableStatus(RestaurantTable table, RestaurantTable.TableStatus status) {
-        if (orderRepository.findOpenByTableId(table.getId()).isEmpty()) {
+        if (table.getStatus() != RestaurantTable.TableStatus.OCCUPIED && orderRepository.findOpenByTableId(table.getId()).isEmpty()) {
             table.setStatus(status);
             tableRepository.save(table);
         }

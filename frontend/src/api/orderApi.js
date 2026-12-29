@@ -3,7 +3,7 @@ import axiosClient from './axiosClient';
 export const orderApi = {
   getOrders: (status) => axiosClient.get('/orders', { params: { status } }),
   getOrderById: (id) => axiosClient.get(`/orders/${id}`),
-  getActiveOrderByTable: (tableId) => axiosClient.get(`/orders/table/${tableId}/active`),
+  getActiveOrderByTable: (tableId, config) => axiosClient.get(`/orders/table/${tableId}/active`, config),
   createOrder: (data) => axiosClient.post('/orders', data),
   createCustomerOrder: (data) => axiosClient.post('/orders/customer', data),
   updateOrderStatus: (orderId, status) => axiosClient.patch(`/orders/${orderId}/status`, null, { params: { status } }),
