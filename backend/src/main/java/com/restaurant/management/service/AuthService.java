@@ -3,8 +3,6 @@ package com.restaurant.management.service;
 import com.restaurant.management.config.JwtTokenProvider;
 import com.restaurant.management.dto.AuthResponse;
 import com.restaurant.management.dto.LoginRequest;
-import com.restaurant.management.dto.RegisterRequest;
-import com.restaurant.management.entity.Role;
 import com.restaurant.management.entity.User;
 import com.restaurant.management.exception.BadRequestException;
 import com.restaurant.management.exception.ResourceNotFoundException;
@@ -24,7 +22,9 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.getUsername())
+        String username = request.getUsername().trim();
+        User user = userRepository.findByUsername(username)
+                .or(() -> userRepository.findFirstByUsernameIgnoreCase(username))
                 .orElseThrow(() -> new BadRequestException("Tên đăng nhập hoặc mật khẩu không chính xác"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
@@ -34,36 +34,6 @@ public class AuthService {
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new BadRequestException("Tài khoản của bạn đã bị khóa");
         }
-
-        String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name(), user.getPassword());
-
-        return AuthResponse.builder()
-                .token(token)
-                .type("Bearer")
-                .id(user.getId())
-                .username(user.getUsername())
-                .fullName(user.getFullName())
-                .role(user.getRole())
-                .build();
-    }
-
-    @Transactional
-    public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new BadRequestException("Tên đăng nhập đã tồn tại trong hệ thống");
-        }
-
-        User user = User.builder()
-                .username(request.getUsername())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName())
-                .phone(request.getPhone())
-                .email(request.getEmail())
-                .role(request.getRole() != null ? request.getRole() : Role.ROLE_CUSTOMER)
-                .active(true)
-                .build();
-
-        user = userRepository.save(user);
 
         String token = tokenProvider.generateToken(user.getUsername(), user.getRole().name(), user.getPassword());
 

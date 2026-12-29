@@ -2,7 +2,6 @@ package com.restaurant.management.controller;
 
 import com.restaurant.management.dto.AuthResponse;
 import com.restaurant.management.dto.LoginRequest;
-import com.restaurant.management.dto.RegisterRequest;
 import com.restaurant.management.entity.User;
 import com.restaurant.management.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@Tag(name = "Authentication", description = "Đăng nhập, đăng ký và thông tin người dùng")
+@Tag(name = "Authentication", description = "Đăng nhập và thông tin người dùng")
 public class AuthController {
 
     private final AuthService authService;
@@ -25,12 +24,6 @@ public class AuthController {
     @Operation(summary = "Đăng nhập hệ thống", description = "Trả về JWT token cho Admin hoặc Nhân viên")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
-    }
-
-    @PostMapping("/register")
-    @Operation(summary = "Tạo tài khoản", description = "Chỉ admin tạo được tài khoản mới")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.ok(authService.register(request));
     }
 
     @GetMapping("/me")
