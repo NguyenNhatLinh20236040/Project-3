@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { menuApi } from '../../api/menuApi';
+import CategoryModal from '../../components/CategoryModal';
 import { useToast } from '../../context/ToastContext';
 import { 
   Plus, 
@@ -24,6 +25,7 @@ export default function MenuManagement() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [deletingItem, setDeletingItem] = useState(null);
   const [formData, setFormData] = useState({
@@ -48,6 +50,8 @@ export default function MenuManagement() {
     try {
       const data = await menuApi.getCategories();
       setCategories(data || []);
+      // The category being filtered on may just have been deleted
+      setSelectedCategory((id) => (data?.some((c) => c.id === id) ? id : null));
       if (data && data.length > 0 && !formData.categoryId) {
         setFormData((prev) => ({ ...prev, categoryId: data[0].id }));
       }
@@ -180,12 +184,24 @@ export default function MenuManagement() {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-600/20 flex items-center gap-1.5 transition-colors self-start"
-        >
-          <Plus className="w-4 h-4" /> Thêm Món Ăn Mới
-        </button>
+        <div className="flex flex-wrap gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => {
+              loadCategories(); // dishes may have moved between categories since the page loaded
+              setIsCategoryOpen(true);
+            }}
+            className="min-h-11 px-4 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 rounded-xl text-xs font-bold transition-colors"
+          >
+            Danh mục
+          </button>
+          <button
+            onClick={handleOpenAdd}
+            className="min-h-11 px-4 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-600/20 flex items-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Thêm Món Ăn Mới
+          </button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -483,6 +499,17 @@ export default function MenuManagement() {
       )}
 
       {/* Delete Confirmation Modal */}
+      {isCategoryOpen && (
+        <CategoryModal
+          categories={categories}
+          onClose={() => setIsCategoryOpen(false)}
+          onChanged={() => {
+            loadCategories();
+            loadMenuItems();
+          }}
+        />
+      )}
+
       {deletingItem && (
         <div
           role="dialog"

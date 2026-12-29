@@ -9,5 +9,6 @@ export const menuApi = {
   deleteMenuItem: (id) => axiosClient.delete(`/menu/${id}`),
   toggleAvailability: (id) => axiosClient.patch(`/menu/${id}/toggle-availability`),
   createCategory: (data) => axiosClient.post('/categories', data),
+  updateCategory: (id, data) => axiosClient.put(`/categories/${id}`, data),
   deleteCategory: (id) => axiosClient.delete(`/categories/${id}`),
 };
