@@ -51,6 +51,7 @@ Hệ thống đã tích hợp sẵn nút bấm **Đăng nhập nhanh 1-Click** n
 | Vai trò | Tên đăng nhập | Mật khẩu | Quyền hạn |
 | :--- | :--- | :--- | :--- |
 | **Quản trị viên (Admin)** | `admin` | `123456` | Toàn quyền quản trị: Dashboard doanh thu, CRUD thực đơn, quản lý bàn ăn, duyệt đặt bàn, lịch sử đơn |
+| **Bếp (Kitchen)** | `kitchen` | `123456` | Màn hình bếp: nhận món, báo nấu xong, báo hết món |
 | **Nhân viên (Staff / POS)** | `staff` | `123456` | Thao tác POS: Xem sơ đồ bàn, mở bàn gọi món, gửi bếp, thanh toán hóa đơn |
 | **Khách hàng (Customer)** | *Không cần đăng nhập* | *--* | Xem menu, đặt bàn online, gọi món vào giỏ, tra cứu đơn hàng |
 

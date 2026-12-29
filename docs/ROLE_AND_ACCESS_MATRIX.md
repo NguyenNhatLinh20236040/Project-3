@@ -16,7 +16,8 @@ Role trong tài liệu là role nghiệp vụ. Việc ánh xạ sang JWT hoặc 
 | Tạo order | C giới hạn | C | - | C theo policy | C |
 | Thêm món | C theo policy | C/U | - | C theo policy | C/U |
 | Xem hàng đợi bếp | - | R trạng thái | R | R giới hạn | R |
-| Đổi trạng thái món | - | U phục vụ | U chế biến | - | U |
+| Đổi trạng thái món | - | U, trừ đưa về chờ nấu | U | - | U |
+| Báo hết món | - | U | U | - | U |
 | Giảm giá | - | -/theo policy | - | U | U |
 | Thanh toán/đóng order | - | -/theo policy | - | C/U | C/U |
 | CRUD menu/category | - | - | - | - | C/R/U/D |
@@ -33,13 +34,14 @@ Customer có thể dùng các endpoint public được chốt riêng, nhưng kh�
 
 ## 4. Current security status
 
-Backend phân quyền theo ba nhóm trong [SecurityConfig.java](../backend/src/main/java/com/restaurant/management/config/SecurityConfig.java), và [SecurityRbacTest.java](../backend/src/test/java/com/restaurant/management/config/SecurityRbacTest.java) kiểm thử 401/403:
+Backend phân quyền theo bốn nhóm trong [SecurityConfig.java](../backend/src/main/java/com/restaurant/management/config/SecurityConfig.java), và [SecurityRbacTest.java](../backend/src/test/java/com/restaurant/management/config/SecurityRbacTest.java) kiểm thử 401/403:
 
 - **Công khai:** đăng nhập, xem thực đơn, danh mục và bàn, tạo và tra cứu đặt bàn, khách tự gọi món (`POST /api/orders/customer`).
-- **Nhân viên và admin:** gọi món, đổi trạng thái món, hủy món, thanh toán, duyệt đặt bàn, đổi trạng thái bàn, báo hết món.
+- **Bếp, nhân viên và admin:** xem màn hình bếp, đổi trạng thái món, báo hết món (`/api/kitchen/**`, `PATCH /api/orders/items/{id}/status`). Nhân viên không đưa được món về chờ nấu.
+- **Nhân viên và admin:** gọi món, hủy món, thanh toán, duyệt đặt bàn, đổi trạng thái bàn, báo hết món.
 - **Chỉ admin:** các API còn lại, gồm tạo tài khoản (`POST /api/auth/register`), quản lý thực đơn và bàn, lịch sử đơn, thống kê.
 
-Role Kitchen Staff và Cashier trong ma trận trên vẫn là **target**; hiện code chỉ có `ROLE_STAFF`, `ROLE_ADMIN` và `ROLE_CUSTOMER`.
+Role Cashier trong ma trận trên vẫn là **target**; hiện code có `ROLE_KITCHEN`, `ROLE_STAFF`, `ROLE_ADMIN` và `ROLE_CUSTOMER`.
 
 API khách tự gọi món chỉ trả mã đơn, số bàn và khu vực, không trả hóa đơn hay ghi chú của khách khác cùng bàn. Ai có link thực đơn vẫn gọi được món vào bàn đang có khách; nhân viên hủy bằng tay nếu gọi nhầm.
 

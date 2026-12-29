@@ -65,9 +65,9 @@ Chỉ đưa Redis vào khi có nhu cầu cụ thể như cache menu/trạng thá
 
 Chỉ đưa RabbitMQ hoặc Kafka vào khi cần xử lý bất đồng bộ, retry, decoupling hoặc event history. Không mặc định dùng cả hai. Việc chọn công nghệ phải dựa trên use case và năng lực giải thích khi bảo vệ.
 
-## 6. Kitchen workflow target
+## 6. Kitchen workflow
 
-Kitchen Display có thể nằm trong cùng Spring Boot app:
+Màn hình bếp (`/kitchen`) nằm trong cùng Spring Boot app, đọc `order_items` qua `GET /api/kitchen/items` và tải lại mỗi 5 giây:
 
 ```text
 Order/Item persisted
@@ -76,7 +76,7 @@ Kitchen query/API
         ↓
 Kitchen Display
         ↓
-Staff updates item status
+Bếp hoặc nhân viên đổi trạng thái món qua OrderService
 ```
 
 Sau này, nếu cần asynchronous workflow, message broker có thể đứng giữa bước persist và kitchen processing. Thuật toán scheduling vẫn là logic ứng dụng riêng, không phải chức năng của broker.

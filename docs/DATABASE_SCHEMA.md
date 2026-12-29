@@ -237,7 +237,7 @@ Tài khoản người dùng và phân quyền hệ thống.
 | `full_name` | VARCHAR(100) | NOT NULL | Họ và tên |
 | `phone` | VARCHAR(20) | NULL | Số điện thoại |
 | `email` | VARCHAR(100) | NULL | Địa chỉ email |
-| `role` | VARCHAR(20) | NOT NULL | ROLE_ADMIN, ROLE_STAFF, ROLE_CUSTOMER |
+| `role` | VARCHAR(20) | NOT NULL | ROLE_ADMIN, ROLE_STAFF, ROLE_KITCHEN, ROLE_CUSTOMER |
 | `active` | BOOLEAN | NOT NULL, DEFAULT TRUE | Trạng thái kích hoạt |
 | `created_at` | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Ngày tạo |
 
@@ -357,7 +357,7 @@ Chi tiết từng món trong đơn kèm giá và tên snapshot bất biến.
 | `price` | DECIMAL(12, 2) | NOT NULL, CHECK >= 0 | Đơn giá ghi nhận |
 | `unit_price` | DECIMAL(12, 2) | NULL | **Đơn giá snapshot** chuẩn |
 | `note` | VARCHAR(255) | NULL | Yêu cầu riêng cho món |
-| `status` | VARCHAR(20) | NOT NULL, DEFAULT 'QUEUED' | QUEUED, COOKING, SERVED, CANCELLED |
+| `status` | VARCHAR(20) | NOT NULL, DEFAULT 'QUEUED' | QUEUED, COOKING, READY, SERVED, CANCELLED |
 
 ### 3.10. Bảng `payments` & `payment_transactions`
 Quản lý thanh toán độc lập và chi tiết giao dịch.
@@ -372,7 +372,7 @@ Lưu vết chuyển đổi trạng thái append-only cho mục đích audit và 
 - **`order_item_status_history`**: `id`, `order_item_id` (FK), `from_status`, `to_status`, `actor`, `occurred_at`, `reason`.
 
 ### 3.12. Bảng `kitchen_tickets` & `kitchen_ticket_items`
-Điều phối và hiển thị màn hình bếp (Kitchen Display System - KDS).
+Dành cho bài toán điều phối món trong bếp. Màn hình bếp hiện đọc thẳng `order_items` và `order_item_status_history`, chưa ghi vào hai bảng này.
 
 - **`kitchen_tickets`**: `id`, `ticket_number` (UNIQUE), `order_id` (FK), `status` (`OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`), `created_at`, `started_at`, `completed_at`, `note`.
 - **`kitchen_ticket_items`**: `id`, `kitchen_ticket_id` (FK), `order_item_id` (UNIQUE FK), `station_id` (NULLable), `status` (`QUEUED`, `COOKING`, `READY`, `CANCELLED`), `queued_at`, `started_at`, `ready_at`, `priority_score`, `scheduler_version`.
