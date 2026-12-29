@@ -3,7 +3,6 @@ package com.restaurant.management.dto;
 import com.restaurant.management.entity.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -20,6 +19,6 @@ public class UpdateUserRequest {
     @Size(max = 100, message = "Email tối đa 100 ký tự")
     private String email;
 
-    @NotNull(message = "Vui lòng chọn vai trò")
+    /** Null keeps the current role, so saving an outdated form does not bring an old role back. */
     private Role role;
 }

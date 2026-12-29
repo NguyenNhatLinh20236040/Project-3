@@ -43,7 +43,7 @@ public class UserService {
     @Transactional
     public UserDto updateUser(Long id, UpdateUserRequest request, String actor) {
         User user = findUser(id);
-        if (user.getUsername().equals(actor) && user.getRole() != request.getRole()) {
+        if (user.getUsername().equals(actor) && request.getRole() != null && user.getRole() != request.getRole()) {
             throw new BadRequestException("Không thể tự đổi vai trò của mình");
         }
         applyProfile(user, request);
@@ -68,13 +68,14 @@ public class UserService {
     }
 
     private void applyProfile(User user, UpdateUserRequest request) {
-        if (request.getRole() == null || request.getRole() == Role.ROLE_CUSTOMER) {
+        Role role = request.getRole() != null ? request.getRole() : user.getRole();
+        if (role == null || request.getRole() == Role.ROLE_CUSTOMER) {
             throw new BadRequestException("Vai trò phải là Quản lý, Nhân viên hoặc Bếp");
         }
         user.setFullName(request.getFullName().trim());
         user.setPhone(request.getPhone());
         user.setEmail(request.getEmail());
-        user.setRole(request.getRole());
+        user.setRole(role);
     }
 
     private String encode(String password) {

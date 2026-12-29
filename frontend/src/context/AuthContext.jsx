@@ -40,6 +40,13 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
+  // The signed-in person changed their own name
+  const rename = (fullName) => {
+    const renamed = { ...user, fullName };
+    localStorage.setItem('user', JSON.stringify(renamed));
+    setUser(renamed);
+  };
+
   const logout = () => {
     sessionStorage.setItem('justLoggedOut', '1');
     localStorage.removeItem('token');
@@ -52,7 +59,7 @@ export const AuthProvider = ({ children }) => {
   const isCustomer = !user || user?.role === 'ROLE_CUSTOMER';
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, isAdmin, isStaff, isCustomer }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, rename, isAdmin, isStaff, isCustomer }}>
       {children}
     </AuthContext.Provider>
   );

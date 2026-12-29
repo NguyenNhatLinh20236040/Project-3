@@ -1,6 +1,6 @@
 package com.restaurant.management.dto;
 
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -11,7 +11,7 @@ public class PasswordRequest {
     static final int MAX = 64;
     static final String LENGTH_MESSAGE = "Mật khẩu từ " + MIN + " đến " + MAX + " ký tự";
 
-    @NotNull(message = "Mật khẩu không được để trống")
+    @NotBlank(message = "Mật khẩu không được để trống")
     @Size(min = MIN, max = MAX, message = LENGTH_MESSAGE)
     private String password;
 }

@@ -2,10 +2,14 @@ package com.restaurant.management.config;
 
 import com.restaurant.management.entity.Order;
 import com.restaurant.management.entity.OrderItem;
+import com.restaurant.management.entity.OrderItemStatusHistory;
+import com.restaurant.management.entity.OrderStatusHistory;
 import com.restaurant.management.entity.Reservation;
 import com.restaurant.management.entity.RestaurantTable;
 import com.restaurant.management.repository.MenuItemRepository;
+import com.restaurant.management.repository.OrderItemStatusHistoryRepository;
 import com.restaurant.management.repository.OrderRepository;
+import com.restaurant.management.repository.OrderStatusHistoryRepository;
 import com.restaurant.management.repository.ReservationRepository;
 import com.restaurant.management.repository.RestaurantTableRepository;
 import com.restaurant.management.repository.UserRepository;
@@ -65,6 +69,12 @@ class SecurityRbacTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private OrderStatusHistoryRepository orderHistoryRepository;
+
+    @Autowired
+    private OrderItemStatusHistoryRepository itemHistoryRepository;
 
     private Long reservationId;
     private Long tableId;
@@ -156,6 +166,7 @@ class SecurityRbacTest {
         String valid = "{\"username\":\"nv_moi\",\"password\":\"mat-khau-thu\",\"fullName\":\"NV Mới\",\"role\":\"ROLE_STAFF\"}";
         for (String bad : new String[]{
                 valid.replace("mat-khau-thu", "7-ky-tu"),
+                valid.replace("mat-khau-thu", " ".repeat(8)),
                 valid.replace("mat-khau-thu", "x".repeat(65)),
                 valid.replace("nv_moi", "x".repeat(51)),
                 valid.replace("NV Mới", "  "),
@@ -206,6 +217,44 @@ class SecurityRbacTest {
         mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order).with(role("ROLE_STAFF")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.serverName").value("nguoi-thu"));
+    }
+
+    @Test
+    void everyBillActionIsRecordedUnderTheSignedInAccount() throws Exception {
+        Long menuItem = menuItemRepository.findAll().get(0).getId();
+        String dish = "{\"menuItemId\":" + menuItem + ",\"quantity\":1}";
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderType\":\"TAKEAWAY\",\"items\":[" + dish + "]}").with(as("lan"))).andExpect(status().isCreated());
+        Order order = orderRepository.findAllByOrderByCreatedAtDesc().get(0);
+        String path = "/api/orders/" + order.getId();
+
+        mockMvc.perform(post(path + "/items").contentType(MediaType.APPLICATION_JSON).content("[" + dish + "]").with(as("minh")))
+                .andExpect(status().isOk());
+        Long added = order.getItems().get(1).getId();
+        mockMvc.perform(post("/api/orders/items/" + added + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quantity\":1,\"reason\":\"Khách đổi ý\"}").with(as("hoa"))).andExpect(status().isOk());
+        mockMvc.perform(patch(path + "/status").param("status", "PREPARING").with(as("tam"))).andExpect(status().isOk());
+        mockMvc.perform(post(path + "/checkout").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"paymentMethod\":\"CASH\"}").with(as("thu"))).andExpect(status().isOk());
+
+        assertThat(itemHistoryRepository.findByOrderItemIdOrderByOccurredAtAsc(added))
+                .extracting(OrderItemStatusHistory::getActor).containsExactly("minh", "hoa");
+        assertThat(orderHistoryRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
+                .extracting(OrderStatusHistory::getActor).containsExactly("lan", "tam", "thu");
+    }
+
+    @Test
+    void adminCannotLockOrDemoteThemselfThroughTheApi() throws Exception {
+        Long id = userRepository.findByUsername("admin").orElseThrow().getId();
+        var admin = user("admin").authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        mockMvc.perform(patch("/api/users/" + id + "/active").param("active", "false").with(admin))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/users/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fullName\":\"Sếp\",\"role\":\"ROLE_STAFF\"}").with(admin)).andExpect(status().isBadRequest());
+    }
+
+    private static UserRequestPostProcessor as(String username) {
+        return user(username).authorities(new SimpleGrantedAuthority("ROLE_STAFF"));
     }
 
     @Test
